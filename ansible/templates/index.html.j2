@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ domain_direct }} — OpenFreeMap tile server</title>
+<meta name="robots" content="noindex, nofollow">
+<style>
+  :root {
+    color-scheme: light dark;
+    --fg: #1a1a1a;
+    --bg: #ffffff;
+    --muted: #5b6470;
+    --border: #e2e5e9;
+    --code-bg: #f4f6f8;
+    --accent: #1f6feb;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --fg: #e6e9ef;
+      --bg: #14171c;
+      --muted: #9aa4b2;
+      --border: #2a2f37;
+      --code-bg: #1c2027;
+      --accent: #6ea8fe;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font: 16px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  main {
+    max-width: 46rem;
+    margin: 0 auto;
+    padding: 3rem 1.25rem 4rem;
+  }
+  h1 { font-size: 1.6rem; margin: 0 0 0.25rem; }
+  h2 { font-size: 1.1rem; margin: 2.2rem 0 0.6rem; border-top: 1px solid var(--border); padding-top: 1.6rem; }
+  p.lede { color: var(--muted); margin-top: 0; }
+  a { color: var(--accent); }
+  code, pre {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.88em;
+  }
+  code { background: var(--code-bg); padding: 0.12em 0.4em; border-radius: 4px; }
+  pre {
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 0.9rem 1rem;
+    overflow-x: auto;
+  }
+  pre code { background: none; padding: 0; }
+  table { width: 100%; border-collapse: collapse; margin: 0.75rem 0; }
+  th, td { text-align: left; padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 0.85em; }
+  .badge {
+    display: inline-block;
+    font-size: 0.78em;
+    padding: 0.15em 0.55em;
+    border-radius: 999px;
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    color: var(--muted);
+  }
+  footer {
+    margin-top: 3rem;
+    padding-top: 1.5rem;
+    border-top: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 0.85em;
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>{{ domain_direct }}</h1>
+  <p class="lede">
+    Self-hosted <a href="https://openfreemap.org/">OpenFreeMap</a> vector tile server
+    <span class="badge">{{ 'planet + monaco test area' if not skip_planet else 'monaco test area only (SKIP_PLANET=true)' }}</span>
+  </p>
+
+  <h2>Tile JSON</h2>
+  <p>Each area exposes a <a href="https://github.com/mapbox/tilejson-spec">TileJSON</a> document describing where its tiles live.</p>
+  <table>
+    <tr><th>Path</th><th>Returns</th></tr>
+    <tr><td><code>GET /{area}</code></td><td>TileJSON for the latest deployed version of <code>{area}</code></td></tr>
+    <tr><td><code>GET /{area}/{version}</code></td><td>TileJSON pinned to a specific version string</td></tr>
+  </table>
+  <pre><code>curl https://{{ domain_direct }}/monaco</code></pre>
+
+  <h2>Vector tiles</h2>
+  <table>
+    <tr><th>Path</th><th>Returns</th></tr>
+    <tr><td><code>GET /{area}/{version}/{z}/{x}/{y}.pbf</code></td><td>gzip-compressed Mapbox Vector Tile (<code>application/vnd.mapbox-vector-tile</code>). Missing tiles return an empty <code>200</code>, not a <code>404</code>.</td></tr>
+  </table>
+  <p>You won't normally build these URLs by hand — point a MapLibre/Mapbox GL style at the TileJSON URL above and the client handles it. CORS is open (<code>Access-Control-Allow-Origin: *</code>) on every endpoint.</p>
+
+  <h2>Static assets</h2>
+  <table>
+    <tr><th>Path</th><th>Contents</th></tr>
+    <tr><td><code>/fonts/…</code></td><td>Glyph ranges (PBF) for text rendering</td></tr>
+    <tr><td><code>/sprites/…</code></td><td>Icon sprite sheets (PNG + JSON)</td></tr>
+    <tr><td><code>/natural_earth/…</code></td><td>Low-zoom background data</td></tr>
+  </table>
+
+  <h2>Example: MapLibre GL</h2>
+  <pre><code>const map = new maplibregl.Map({
+  container: 'map',
+  style: 'https://{{ domain_direct }}/monaco', // TileJSON URL doubles as a minimal style
+  center: [7.42, 43.73],
+  zoom: 12,
+});</code></pre>
+  <p>For a full cartographic style (roads, labels, POIs) use one of
+    <a href="https://github.com/hyperknot/openfreemap-styles">openfreemap-styles</a>
+    and point its <code>sources</code> at this server instead of the public
+    <code>tiles.openfreemap.org</code> instance.</p>
+
+  <h2>This is not the public OpenFreeMap instance</h2>
+  <p>This is an independent, self-hosted deployment. For the free public instance with
+    no setup required, see <a href="https://openfreemap.org/">openfreemap.org</a>.</p>
+
+  <footer>
+    Deployed from
+    <a href="https://github.com/tangibleai/openfreemap/{{ 'commit' if not deployed_release else 'releases/tag' }}/{{ deployed_release or deployed_commit }}"><code>{{ deployed_release or deployed_commit_short }}</code></a>{% if deployed_release %} (<a href="https://github.com/tangibleai/openfreemap/commit/{{ deployed_commit }}">{{ deployed_commit_short }}</a>){% endif %}{% if deployed_dirty %} — <strong>built from a working tree with uncommitted local changes</strong>{% endif %}
+    on {{ deploy_timestamp }}.
+  </footer>
+</main>
+</body>
+</html>

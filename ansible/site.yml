@@ -1,0 +1,460 @@
+---
+# OpenFreeMap http-host deployment.
+#
+# Ansible replacement for the http-host path of ./init-server.py (ssh_lib.tasks
+# .prepare_shared + .prepare_http_host + .run_http_host_sync). tile-gen,
+# loadbalancer and roundrobin-dns-writer are not covered yet -- keep using
+# ./init-server.py for those. See ansible/README.md.
+#
+# Usage:
+#   ansible-playbook site.yml                        # deploy + sync (no cron)
+#   ansible-playbook site.yml -e enable_cron=true     # also install the
+#                                                      # every-minute autoupdate cron
+#   ansible-playbook site.yml --tags sync             # just re-run the sync step
+#
+- name: OpenFreeMap http-host
+  hosts: ofm_http_host
+  become: true
+  vars:
+    enable_cron: false
+
+    ofm_dir: /data/ofm
+    remote_config: "{{ ofm_dir }}/config"
+    venv_bin: "{{ ofm_dir }}/venv/bin"
+    http_host_dir: "{{ ofm_dir }}/http_host"
+    http_host_bin: "{{ http_host_dir }}/bin"
+
+    repo_root: "{{ playbook_dir }}/.."
+    assets_dir: "{{ repo_root }}/ssh_lib/assets"
+
+    base_packages:
+      - aria2
+      - build-essential
+      - curl
+      - dnsutils
+      - git
+      - htop
+      - lsb-release
+      - pigz
+      - rsync
+      - unzip
+      - wget
+      - psmisc
+      - util-linux
+      - btrfs-progs
+      - ca-certificates
+      - gnupg-agent
+      - gnupg2
+      - ubuntu-keyring
+      - iftop
+      - nload
+      - vnstat
+      - python3
+      - python3-venv
+      - acpid
+      - autojump
+      - bash-completion
+      - btop
+      - dbus
+      - direnv
+      - fd-find
+      - file
+      - ioping
+      - libffi-dev
+      - libssl-dev
+      - lsof
+      - man-db
+      - mc
+      - nano
+      - ncdu
+      - net-tools
+      - netbase
+      - nethogs
+      - openssh-client
+      - p7zip-full
+      - pkg-config
+      - ripgrep
+      - silversearcher-ag
+      - time
+      - tmux
+
+  tasks:
+    # ---- prepare_shared -------------------------------------------------
+
+    - name: Create ofm user (uid 2000, key-only login)
+      ansible.builtin.user:
+        name: ofm
+        uid: 2000
+        password_lock: true
+        shell: /bin/bash
+        create_home: true
+      tags: [shared, user]
+
+    - name: Grant ofm passwordless sudo
+      ansible.builtin.copy:
+        dest: /etc/sudoers.d/ofm
+        content: "ofm ALL=(ALL) NOPASSWD:ALL\n"
+        mode: '0440'
+        validate: 'visudo -cf %s'
+      tags: [shared, user]
+
+    - name: apt update
+      ansible.builtin.apt:
+        update_cache: true
+        cache_valid_time: 0
+      tags: [shared, pkg]
+
+    - name: apt dist-upgrade
+      ansible.builtin.apt:
+        upgrade: dist
+      environment:
+        DEBIAN_FRONTEND: noninteractive
+      tags: [shared, pkg]
+
+    - name: Install base packages
+      ansible.builtin.apt:
+        name: "{{ base_packages }}"
+        state: present
+        install_recommends: false
+      environment:
+        DEBIAN_FRONTEND: noninteractive
+      tags: [shared, pkg]
+
+    - name: Symlink fdfind -> fd
+      ansible.builtin.file:
+        src: "{{ ansible_facts.env.HOME | default('/usr') }}/bin/fdfind"
+        path: /usr/local/bin/fd
+        state: link
+        force: true
+      failed_when: false
+      tags: [shared, pkg]
+
+    - name: Check whether rclone is already installed
+      ansible.builtin.stat:
+        path: /usr/bin/rclone
+      register: rclone_bin
+      tags: [shared, rclone]
+
+    - name: Install rclone
+      ansible.builtin.shell: curl https://rclone.org/install.sh | bash
+      when: not rclone_bin.stat.exists
+      tags: [shared, rclone]
+
+    - name: Create /data/ofm and /data/ofm/config
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: ofm
+        group: ofm
+        mode: '0755'
+      loop:
+        - "{{ ofm_dir }}"
+        - "{{ remote_config }}"
+      tags: [shared, config]
+
+    - name: Write config.json from config/.env
+      ansible.builtin.template:
+        src: templates/config.json.j2
+        dest: "{{ remote_config }}/config.json"
+        owner: ofm
+        group: ofm
+        mode: '0644'
+      tags: [shared, config]
+
+    - name: Create /data/ofm python venv
+      ansible.builtin.command:
+        cmd: python3 -m venv {{ ofm_dir }}/venv
+        creates: "{{ venv_bin }}/python"
+      tags: [shared, venv]
+
+    - name: Upgrade pip/wheel/setuptools in venv
+      ansible.builtin.command:
+        cmd: "{{ venv_bin }}/pip install -U pip wheel setuptools"
+      tags: [shared, venv]
+
+    # ---- prepare_http_host: kernel tuning --------------------------------
+
+    - name: Kernel - raise somaxconn
+      ansible.builtin.copy:
+        dest: /etc/sysctl.d/60-somaxconn65k.conf
+        content: "net.core.somaxconn = 65535\n"
+        mode: '0644'
+      notify: reload sysctl
+      tags: [http_host, kernel]
+
+    - name: Kernel - raise nofile limits
+      ansible.builtin.copy:
+        dest: /etc/security/limits.d/limits1m.conf
+        content: |
+          * soft nofile 1048576
+          * hard nofile 1048576
+          root soft nofile 1048576
+          root hard nofile 1048576
+        mode: '0644'
+      tags: [http_host, kernel]
+
+    # ---- prepare_http_host: nginx ----------------------------------------
+
+    - name: Get Ubuntu codename
+      ansible.builtin.command: lsb_release -cs
+      register: ubuntu_codename
+      changed_when: false
+      tags: [http_host, nginx]
+
+    - name: Check whether nginx is already installed
+      ansible.builtin.stat:
+        path: /usr/sbin/nginx
+      register: nginx_bin
+      tags: [http_host, nginx]
+
+    - name: Install nginx.org signing key
+      ansible.builtin.shell: >
+        curl https://nginx.org/keys/nginx_signing.key
+        | gpg --dearmor --yes -o /etc/apt/keyrings/nginx.gpg
+      args:
+        creates: /etc/apt/keyrings/nginx.gpg
+      when: not nginx_bin.stat.exists
+      tags: [http_host, nginx]
+
+    - name: Add nginx.org mainline apt repo
+      ansible.builtin.copy:
+        dest: /etc/apt/sources.list.d/nginx.list
+        content: >
+          deb [signed-by=/etc/apt/keyrings/nginx.gpg]
+          http://nginx.org/packages/mainline/ubuntu {{ ubuntu_codename.stdout }} nginx
+        mode: '0644'
+      when: not nginx_bin.stat.exists
+      tags: [http_host, nginx]
+
+    - name: apt update (nginx repo)
+      ansible.builtin.apt:
+        update_cache: true
+      when: not nginx_bin.stat.exists
+      tags: [http_host, nginx]
+
+    - name: Install nginx
+      ansible.builtin.apt:
+        name: nginx
+        state: present
+        install_recommends: false
+      environment:
+        DEBIAN_FRONTEND: noninteractive
+      when: not nginx_bin.stat.exists
+      tags: [http_host, nginx]
+
+    - name: Create /data/nginx directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: '0755'
+      loop:
+        - /data/nginx/config
+        - /data/nginx/logs
+        - /data/nginx/sites
+        - /data/nginx/acme-challenges
+        - /data/nginx/certs
+      tags: [http_host, nginx]
+
+    - name: Check whether the dummy self-signed cert exists
+      ansible.builtin.stat:
+        path: /etc/nginx/ssl/dummy.cert
+      register: dummy_cert
+      tags: [http_host, nginx]
+
+    - name: Generate dummy self-signed cert (placeholder until certbot runs)
+      block:
+        - ansible.builtin.file:
+            path: /etc/nginx/ssl
+            state: directory
+            mode: '0755'
+        - ansible.builtin.command: >
+            openssl req -x509 -nodes -days 3650 -newkey rsa:2048
+            -keyout /etc/nginx/ssl/dummy.key -out /etc/nginx/ssl/dummy.cert
+            -subj "/C=US/ST=Dummy/L=Dummy/O=Dummy/CN=example.com"
+      when: not dummy_cert.stat.exists
+      tags: [http_host, nginx]
+
+    - name: Upload base nginx config
+      ansible.builtin.copy:
+        src: "{{ assets_dir }}/nginx/{{ item.src }}"
+        dest: "{{ item.dest }}"
+        mode: '0644'
+      loop:
+        - { src: nginx.conf, dest: /etc/nginx/nginx.conf }
+        - { src: mime.types, dest: /etc/nginx/mime.types }
+        - { src: default_disable.conf, dest: /data/nginx/sites/default_disable.conf }
+        - { src: cloudflare.conf, dest: /data/nginx/config/cloudflare.conf }
+      notify: test and restart nginx
+      tags: [http_host, nginx]
+
+    - name: Download Mozilla's ffdhe2048 dhparams
+      ansible.builtin.get_url:
+        url: https://ssl-config.mozilla.org/ffdhe2048.txt
+        dest: /etc/nginx/ffdhe2048.txt
+        mode: '0644'
+      tags: [http_host, nginx]
+
+    - name: Test and restart nginx now (so later steps see a running server)
+      ansible.builtin.meta: flush_handlers
+      tags: [http_host, nginx]
+
+    # ---- homepage / API docs at "/" ----------------------------------------
+    # location = / (in nginx_confs/location_static.conf) aliases this file.
+    # Rendered fresh on every run so it always reflects what's actually
+    # being deployed right now.
+
+    - name: Determine deployed git commit
+      ansible.builtin.command: git rev-parse HEAD
+      args: { chdir: "{{ repo_root }}" }
+      register: git_commit
+      changed_when: false
+      delegate_to: localhost
+      become: false
+      run_once: true
+      tags: [homepage]
+
+    - name: Determine exact tag/release at HEAD, if any
+      ansible.builtin.command: git describe --tags --exact-match
+      args: { chdir: "{{ repo_root }}" }
+      register: git_tag
+      failed_when: false
+      changed_when: false
+      delegate_to: localhost
+      become: false
+      run_once: true
+      tags: [homepage]
+
+    - name: Check for uncommitted local changes
+      ansible.builtin.command: git status --porcelain
+      args: { chdir: "{{ repo_root }}" }
+      register: git_dirty
+      changed_when: false
+      delegate_to: localhost
+      become: false
+      run_once: true
+      tags: [homepage]
+
+    - name: Set homepage version facts
+      ansible.builtin.set_fact:
+        deployed_commit: "{{ git_commit.stdout }}"
+        deployed_commit_short: "{{ git_commit.stdout[:7] }}"
+        deployed_release: "{{ git_tag.stdout if git_tag.rc == 0 else '' }}"
+        deployed_dirty: "{{ git_dirty.stdout | length > 0 }}"
+        deploy_timestamp: "{{ now(utc=true).strftime('%Y-%m-%d %H:%M UTC') }}"
+      tags: [homepage]
+
+    - name: Create /data/nginx/html
+      ansible.builtin.file:
+        path: /data/nginx/html
+        state: directory
+        mode: '0755'
+      tags: [homepage]
+
+    - name: Render homepage (API docs) from repo template
+      ansible.builtin.template:
+        src: templates/index.html.j2
+        dest: /data/nginx/html/index.html
+        mode: '0644'
+      tags: [homepage]
+
+    # ---- prepare_http_host: certbot ----------------------------------------
+    # Plain apt packages, not snap (unlike ssh_lib/nginx.py's certbot(), which
+    # uses the snap build). Ubuntu 24.04's universe repo has both certbot and
+    # the dns-cloudflare plugin, and that's enough for the --webroot flow this
+    # repo actually uses.
+
+    - name: Install certbot (apt, no snap)
+      ansible.builtin.apt:
+        name:
+          - certbot
+          - python3-certbot-dns-cloudflare
+        state: present
+        install_recommends: false
+      environment:
+        DEBIAN_FRONTEND: noninteractive
+      tags: [http_host, certbot]
+
+    # ---- prepare_http_host: upload the http_host module -------------------
+
+    - name: Create http_host log directories
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: directory
+        owner: "{{ item.owner }}"
+        group: "{{ item.owner }}"
+        mode: '0755'
+      loop:
+        - { path: "{{ http_host_dir }}/logs", owner: ofm }
+        - { path: "{{ http_host_dir }}/logs_nginx", owner: nginx }
+      tags: [http_host, upload]
+
+    - name: Remove previous http_host/bin before re-upload
+      ansible.builtin.file:
+        path: "{{ http_host_bin }}"
+        state: absent
+      tags: [http_host, upload]
+
+    - name: Upload modules/http_host (module code + nginx conf templates)
+      ansible.builtin.copy:
+        src: "{{ repo_root }}/modules/http_host/"
+        dest: "{{ http_host_bin }}/"
+        mode: '0755'
+      tags: [http_host, upload]
+
+    - name: chown http_host tree to ofm
+      ansible.builtin.file:
+        path: "{{ http_host_dir }}"
+        state: directory
+        recurse: true
+        owner: ofm
+        group: ofm
+      tags: [http_host, upload]
+
+    - name: pip install -e the http_host module
+      ansible.builtin.command:
+        cmd: "{{ venv_bin }}/pip install -e {{ http_host_bin }} --use-pep517"
+      tags: [http_host, upload]
+
+    - name: Remove old autoupdate cron before re-registering
+      ansible.builtin.file:
+        path: /etc/cron.d/ofm_http_host
+        state: absent
+      tags: [http_host, cron]
+
+    - name: Install autoupdate cron (runs `http_host.py sync` every minute)
+      ansible.builtin.copy:
+        src: "{{ repo_root }}/modules/http_host/cron.d/ofm_http_host"
+        dest: /etc/cron.d/ofm_http_host
+        mode: '0644'
+      when: enable_cron | bool
+      tags: [http_host, cron]
+
+    # ---- run_http_host_sync ------------------------------------------------
+
+    - name: Run http_host.py sync --force
+      ansible.builtin.command:
+        cmd: "{{ venv_bin }}/python -u {{ http_host_bin }}/http_host.py sync --force"
+      register: sync_result
+      changed_when: true
+      tags: [sync]
+
+    - name: Show sync output
+      ansible.builtin.debug:
+        var: sync_result.stdout_lines
+      tags: [sync]
+
+  handlers:
+    - name: reload sysctl
+      ansible.builtin.command: sysctl --system
+      listen: reload sysctl
+
+    - name: test and restart nginx
+      ansible.builtin.command: nginx -t
+      listen: test and restart nginx
+      changed_when: false
+
+    - name: restart nginx
+      ansible.builtin.systemd:
+        name: nginx
+        state: restarted
+      listen: test and restart nginx
