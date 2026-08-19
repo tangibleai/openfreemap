@@ -60,25 +60,38 @@ def write_nginx_config():
         subprocess.run(['systemctl', 'reload', 'nginx'], check=True)
 
         if not self_signed_certs:
-            subprocess.run(
-                [
-                    'certbot',
-                    'certonly',
-                    '--webroot',
-                    '--webroot-path=/data/nginx/acme-challenges',
-                    '--noninteractive',
-                    '-m',
-                    config.ofm_config['letsencrypt_email'],
-                    '--agree-tos',
-                    '--cert-name=ofm_direct',
-                    # '--staging',
-                    '--deploy-hook',
-                    'nginx -t && service nginx reload',
-                    '-d',
-                    domain_direct,
-                ],
-                check=True,
-            )
+            try:
+                subprocess.run(
+                    [
+                        'certbot',
+                        'certonly',
+                        '--webroot',
+                        '--webroot-path=/data/nginx/acme-challenges',
+                        '--noninteractive',
+                        '-m',
+                        config.ofm_config['letsencrypt_email'],
+                        '--agree-tos',
+                        '--cert-name=ofm_direct',
+                        # '--staging',
+                        '--deploy-hook',
+                        'nginx -t && service nginx reload',
+                        '-d',
+                        domain_direct,
+                    ],
+                    check=True,
+                )
+            except subprocess.CalledProcessError:
+                sys.exit(
+                    f'\ncertbot failed to get a certificate for {domain_direct}.\n'
+                    'If this domain has an AAAA (IPv6) DNS record, check that port 80 on that '
+                    'IPv6 address is actually reachable from the internet (some VPS providers, '
+                    "including Contabo, ship IPv6 that isn't fully routed by default). "
+                    'Let\'s Encrypt tries AAAA first and will fail on "Connection reset by peer" '
+                    'even if IPv4 works fine.\n'
+                    'As a workaround, remove the AAAA record and re-run so validation falls back '
+                    'to IPv4, then re-add AAAA once IPv6 connectivity is confirmed working '
+                    '(e.g. with an external checker like ipv6-test.com).'
+                )
 
             # link certs to nginx dir
             direct_cert.unlink()
