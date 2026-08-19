@@ -53,18 +53,16 @@ def nginx(c):
 
 
 def certbot(c):
-    apt_get_install(c, 'snapd')
+    # Plain apt packages, not snap. Ubuntu's universe repo has both certbot
+    # and the dns-cloudflare plugin, which is enough for the --webroot flow
+    # this repo actually uses.
+    apt_get_install(c, 'certbot python3-certbot-dns-cloudflare')
 
-    # this is silly, but needs to be run twice
-    c.sudo('snap install core', warn=True, echo=True)
-    c.sudo('snap install core', warn=True, echo=True)
-
-    c.sudo('snap refresh core', warn=True)
-
-    apt_get_purge(c, 'certbot')
-    c.sudo('snap install --classic certbot', warn=True)
-    c.sudo('snap set certbot trust-plugin-with-root=ok', warn=True)
-    c.sudo('snap install certbot-dns-cloudflare', warn=True)
+    # Clean up a snap-based certbot from an older run of this script, if any.
+    if exists(c, '/usr/bin/snap'):
+        c.sudo('snap remove certbot-dns-cloudflare certbot', warn=True)
+        c.sudo('snap remove core24 core', warn=True)
+        apt_get_purge(c, 'snapd')
 
 
 def lego(c):
