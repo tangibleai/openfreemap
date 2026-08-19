@@ -101,7 +101,7 @@
     - name: apt update
       ansible.builtin.apt:
         update_cache: true
-        cache_valid_time: 0
+        cache_valid_time: 3600
       tags: [shared, pkg]
 
     - name: apt dist-upgrade
@@ -121,12 +121,9 @@
       tags: [shared, pkg]
 
     - name: Symlink fdfind -> fd
-      ansible.builtin.file:
-        src: "{{ ansible_facts.env.HOME | default('/usr') }}/bin/fdfind"
-        path: /usr/local/bin/fd
-        state: link
-        force: true
+      ansible.builtin.shell: ln -snf $(which fdfind) /usr/local/bin/fd
       failed_when: false
+      changed_when: true
       tags: [shared, pkg]
 
     - name: Check whether rclone is already installed
@@ -161,15 +158,21 @@
         mode: '0644'
       tags: [shared, config]
 
-    - name: Create /data/ofm python venv
-      ansible.builtin.command:
-        cmd: python3 -m venv {{ ofm_dir }}/venv
-        creates: "{{ venv_bin }}/python"
+    - name: Upload modules/prepare-virtualenv.sh
+      ansible.builtin.copy:
+        src: "{{ repo_root }}/modules/prepare-virtualenv.sh"
+        dest: "{{ ofm_dir }}/prepare-virtualenv.sh"
+        owner: ofm
+        mode: '0755'
       tags: [shared, venv]
 
-    - name: Upgrade pip/wheel/setuptools in venv
+    - name: Recreate /data/ofm python venv
+      # Same script ssh_lib.tasks.prepare_venv() runs - always wipes and
+      # rebuilds the venv from scratch, which is the existing tool's
+      # intended behavior, not something to add a skip-if-present guard to.
       ansible.builtin.command:
-        cmd: "{{ venv_bin }}/pip install -U pip wheel setuptools"
+        cmd: bash prepare-virtualenv.sh
+        chdir: "{{ ofm_dir }}"
       tags: [shared, venv]
 
     # ---- prepare_http_host: kernel tuning --------------------------------
@@ -303,32 +306,17 @@
     # Rendered fresh on every run so it always reflects what's actually
     # being deployed right now.
 
-    - name: Determine deployed git commit
-      ansible.builtin.command: git rev-parse HEAD
+    - name: Gather deployed git commit, exact tag, and dirty status
+      ansible.builtin.shell: |
+        git rev-parse HEAD
+        echo '---SEP---'
+        git describe --tags --exact-match 2>/dev/null || true
+        echo '---SEP---'
+        git status --porcelain
       args: { chdir: "{{ repo_root }}" }
-      register: git_commit
+      register: git_info
       changed_when: false
-      delegate_to: localhost
-      become: false
-      run_once: true
-      tags: [homepage]
-
-    - name: Determine exact tag/release at HEAD, if any
-      ansible.builtin.command: git describe --tags --exact-match
-      args: { chdir: "{{ repo_root }}" }
-      register: git_tag
-      failed_when: false
-      changed_when: false
-      delegate_to: localhost
-      become: false
-      run_once: true
-      tags: [homepage]
-
-    - name: Check for uncommitted local changes
-      ansible.builtin.command: git status --porcelain
-      args: { chdir: "{{ repo_root }}" }
-      register: git_dirty
-      changed_when: false
+      check_mode: false  # read-only/local - safe (and needed) to run under --check too
       delegate_to: localhost
       become: false
       run_once: true
@@ -336,10 +324,9 @@
 
     - name: Set homepage version facts
       ansible.builtin.set_fact:
-        deployed_commit: "{{ git_commit.stdout }}"
-        deployed_commit_short: "{{ git_commit.stdout[:7] }}"
-        deployed_release: "{{ git_tag.stdout if git_tag.rc == 0 else '' }}"
-        deployed_dirty: "{{ git_dirty.stdout | length > 0 }}"
+        deployed_commit: "{{ (git_info.stdout.split('---SEP---')[0]) | trim }}"
+        deployed_release: "{{ (git_info.stdout.split('---SEP---')[1]) | trim }}"
+        deployed_dirty: "{{ (git_info.stdout.split('---SEP---')[2]) | trim | length > 0 }}"
         deploy_timestamp: "{{ now(utc=true).strftime('%Y-%m-%d %H:%M UTC') }}"
       tags: [homepage]
 
@@ -355,6 +342,13 @@
         src: templates/index.html.j2
         dest: /data/nginx/html/index.html
         mode: '0644'
+      notify: reload nginx
+      tags: [homepage]
+
+    # open_file_cache in nginx.conf would otherwise keep serving the old
+    # file for up to open_file_cache_valid (60m) after a re-render.
+    - name: Apply homepage change now
+      ansible.builtin.meta: flush_handlers
       tags: [homepage]
 
     # ---- prepare_http_host: certbot ----------------------------------------
@@ -374,6 +368,36 @@
         DEBIAN_FRONTEND: noninteractive
       tags: [http_host, certbot]
 
+    # A server that ran the old ssh_lib/init-server.py certbot() task (or an
+    # earlier version of this playbook) may still have the snap-based certbot
+    # around. It's unused once the apt package above is installed - PATH
+    # already resolves to /usr/bin/certbot - but clean it up so the box is
+    # fully snap-free rather than leaving it dormant.
+    - name: Remove leftover snap-based certbot, if present
+      community.general.snap:
+        name:
+          - certbot-dns-cloudflare
+          - certbot
+        state: absent
+      failed_when: false
+      tags: [http_host, snap_cleanup]
+
+    - name: Remove leftover snapd core snaps, if present
+      community.general.snap:
+        name:
+          - core24
+          - core
+        state: absent
+      failed_when: false
+      tags: [http_host, snap_cleanup]
+
+    - name: Purge snapd itself, if present
+      ansible.builtin.apt:
+        name: snapd
+        state: absent
+        purge: true
+      tags: [http_host, snap_cleanup]
+
     # ---- prepare_http_host: upload the http_host module -------------------
 
     - name: Create http_host log directories
@@ -388,13 +412,9 @@
         - { path: "{{ http_host_dir }}/logs_nginx", owner: nginx }
       tags: [http_host, upload]
 
-    - name: Remove previous http_host/bin before re-upload
-      ansible.builtin.file:
-        path: "{{ http_host_bin }}"
-        state: absent
-      tags: [http_host, upload]
-
     - name: Upload modules/http_host (module code + nginx conf templates)
+      # copy already checksums each file and only transfers what changed -
+      # no need to wipe http_host_bin first.
       ansible.builtin.copy:
         src: "{{ repo_root }}/modules/http_host/"
         dest: "{{ http_host_bin }}/"
@@ -458,3 +478,9 @@
         name: nginx
         state: restarted
       listen: test and restart nginx
+
+    - name: reload nginx
+      ansible.builtin.systemd:
+        name: nginx
+        state: reloaded
+      listen: reload nginx

@@ -28,27 +28,19 @@ Usage: ansible-playbook -i inventory.py site.yml
 """
 
 import json
-import os
 import sys
 from pathlib import Path
 
-from dotenv import dotenv_values
 
-
-REPO_ROOT = Path(__file__).resolve().parent.parent
-CONFIG_DIR = REPO_ROOT / 'config'
-
-env_name = os.getenv('ENV')
-env_file = CONFIG_DIR / (f'.env.{env_name}' if env_name else '.env')
-
-if not env_file.exists():
-    sys.exit(f'{env_file} does not exist. Copy config/.env.sample to config/.env and fill it in.')
-
-env = dotenv_values(env_file)
+# Reuse ssh_lib's existing config/.env(.<ENV>) resolution and loading instead
+# of re-parsing it here - it already does exactly this (see ssh_lib/__init__.py:
+# ENV-suffixed file selection, dotenv_values, "does not exist" exit message).
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from ssh_lib import dotenv_val  # noqa: E402
 
 
 def val(key, default=''):
-    return (env.get(key) or default).strip()
+    return dotenv_val(key) or default
 
 
 def bool_val(key, default=False):
@@ -97,6 +89,6 @@ inventory = {
 
 if __name__ == '__main__':
     if len(sys.argv) > 1 and sys.argv[1] == '--host':
-        print(json.dumps(hostvars if sys.argv[2] == ssh_host else {}))
+        print(json.dumps(inventory['_meta']['hostvars'].get(sys.argv[2], {})))
     else:
         print(json.dumps(inventory))
