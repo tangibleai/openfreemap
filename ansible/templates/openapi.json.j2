@@ -1,0 +1,100 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "{{ domain_direct }} — OpenFreeMap tile server",
+    "description": "Self-hosted OpenFreeMap vector tile server. See https://openfreemap.org/ for the underlying project.",
+    "version": "{{ deployed_release or deployed_commit[:7] }}"
+  },
+  "servers": [
+    { "url": "https://{{ domain_direct }}" }
+  ],
+  "paths": {
+    "/{area}": {
+      "get": {
+        "summary": "Latest TileJSON for an area",
+        "description": "Returns the TileJSON document for the most recently deployed version of `area`.",
+        "parameters": [
+          { "name": "area", "in": "path", "required": true, "schema": { "type": "string", "example": "planet" }, "description": "e.g. planet, monaco" }
+        ],
+        "responses": {
+          "200": { "description": "TileJSON document", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TileJSON" } } } },
+          "404": { "description": "Unknown area" }
+        }
+      }
+    },
+    "/{area}/{version}": {
+      "get": {
+        "summary": "TileJSON pinned to a specific version",
+        "parameters": [
+          { "name": "area", "in": "path", "required": true, "schema": { "type": "string" }, "example": "planet" },
+          { "name": "version", "in": "path", "required": true, "schema": { "type": "string" }, "example": "20260816_080001_pt" }
+        ],
+        "responses": {
+          "200": { "description": "TileJSON document", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TileJSON" } } } },
+          "404": { "description": "Unknown area/version" }
+        }
+      }
+    },
+    "/{area}/{version}/{z}/{x}/{y}.pbf": {
+      "get": {
+        "summary": "Vector tile",
+        "description": "gzip-compressed Mapbox Vector Tile. A tile with no data at these coordinates returns an empty 200, not a 404.",
+        "parameters": [
+          { "name": "area", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "version", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "z", "in": "path", "required": true, "schema": { "type": "integer" } },
+          { "name": "x", "in": "path", "required": true, "schema": { "type": "integer" } },
+          { "name": "y", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": { "description": "Mapbox Vector Tile", "content": { "application/vnd.mapbox-vector-tile": { "schema": { "type": "string", "format": "binary" } } } }
+        }
+      }
+    },
+    "/fonts/{fontstack}/{range}.pbf": {
+      "get": {
+        "summary": "Glyph range (SDF, PBF) for text rendering",
+        "parameters": [
+          { "name": "fontstack", "in": "path", "required": true, "schema": { "type": "string", "example": "Noto Sans Regular" } },
+          { "name": "range", "in": "path", "required": true, "schema": { "type": "string", "example": "0-255" } }
+        ],
+        "responses": { "200": { "description": "PBF glyph range" } }
+      }
+    },
+    "/sprites/{version}/{name}": {
+      "get": {
+        "summary": "Icon sprite sheet",
+        "parameters": [
+          { "name": "version", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "name", "in": "path", "required": true, "schema": { "type": "string", "enum": ["ofm.png", "ofm.json", "ofm@2x.png", "ofm@2x.json"] } }
+        ],
+        "responses": { "200": { "description": "Sprite image or index (PNG/JSON)" } }
+      }
+    },
+    "/natural_earth/{path}": {
+      "get": {
+        "summary": "Low-zoom background data",
+        "parameters": [
+          { "name": "path", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": { "200": { "description": "Natural Earth asset" } }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "TileJSON": {
+        "type": "object",
+        "description": "https://github.com/mapbox/tilejson-spec",
+        "properties": {
+          "tilejson": { "type": "string", "example": "3.0.0" },
+          "tiles": { "type": "array", "items": { "type": "string" } },
+          "vector_layers": { "type": "array", "items": { "type": "object" } },
+          "bounds": { "type": "array", "items": { "type": "number" } },
+          "minzoom": { "type": "integer" },
+          "maxzoom": { "type": "integer" }
+        }
+      }
+    }
+  }
+}

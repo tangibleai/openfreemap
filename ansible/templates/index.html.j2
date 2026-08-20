@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ domain_direct }} — OpenFreeMap tile server</title>
 <meta name="robots" content="noindex, nofollow">
+<link href="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.css" rel="stylesheet">
 <style>
   :root {
     color-scheme: light dark;
@@ -73,6 +74,19 @@
     color: var(--muted);
     font-size: 0.85em;
   }
+  #map {
+    width: 100%;
+    height: 320px;
+    margin-top: 1rem;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--code-bg);
+  }
+  p.map-caption {
+    margin: 0.4rem 0 0;
+    font-size: 0.8em;
+    color: var(--muted);
+  }
 </style>
 </head>
 <body>
@@ -82,6 +96,12 @@
     Self-hosted <a href="https://openfreemap.org/">OpenFreeMap</a> vector tile server
     <span class="badge">{{ 'planet + monaco test area' if not skip_planet else 'monaco test area only (SKIP_PLANET=true)' }}</span>
   </p>
+
+  <div id="map"></div>
+  <p class="map-caption">Live from this server's <code>/planet</code> tiles · pan and zoom to explore ·
+    map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors</p>
+
+  <p><a href="/docs">Interactive API docs (Swagger UI) →</a></p>
 
   <h2>Tile JSON</h2>
   <p>Each area exposes a <a href="https://github.com/mapbox/tilejson-spec">TileJSON</a> document describing where its tiles live.</p>
@@ -108,13 +128,27 @@
   </table>
 
   <h2>Example: MapLibre GL</h2>
+  <p>A TileJSON URL is not itself a style — reference it as a vector source's <code>url</code> and
+    add your own layers (or use a prebuilt style, see below). This is exactly what powers the map
+    at the top of this page:</p>
   <pre><code>const map = new maplibregl.Map({
   container: 'map',
-  style: 'https://{{ domain_direct }}/monaco', // TileJSON URL doubles as a minimal style
-  center: [7.42, 43.73],
-  zoom: 12,
+  style: {
+    version: 8,
+    glyphs: 'https://{{ domain_direct }}/fonts/{fontstack}/{range}.pbf',
+    sources: {
+      ofm: { type: 'vector', url: 'https://{{ domain_direct }}/planet' },
+    },
+    layers: [
+      { id: 'water', type: 'fill', source: 'ofm', 'source-layer': 'water', paint: { 'fill-color': '#a7cbe8' } },
+      { id: 'roads', type: 'line', source: 'ofm', 'source-layer': 'transportation', paint: { 'line-color': '#c9ccd1' } },
+      // ...
+    ],
+  },
+  center: [-118.2437, 34.0522], // Los Angeles
+  zoom: 10,
 });</code></pre>
-  <p>For a full cartographic style (roads, labels, POIs) use one of
+  <p>For a full cartographic style (roads, labels, POIs) out of the box, use one of
     <a href="https://github.com/hyperknot/openfreemap-styles">openfreemap-styles</a>
     and point its <code>sources</code> at this server instead of the public
     <code>tiles.openfreemap.org</code> instance.</p>
@@ -129,5 +163,43 @@
     on {{ deploy_timestamp }}.
   </footer>
 </main>
+<script src="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js"></script>
+<script>
+  const map = new maplibregl.Map({
+    container: 'map',
+    attributionControl: false,
+    style: {
+      version: 8,
+      glyphs: 'https://{{ domain_direct }}/fonts/{fontstack}/{range}.pbf',
+      sources: {
+        ofm: { type: 'vector', url: 'https://{{ domain_direct }}/planet' },
+      },
+      layers: [
+        { id: 'background', type: 'background', paint: { 'background-color': '#f4f6f8' } },
+        { id: 'landcover', type: 'fill', source: 'ofm', 'source-layer': 'landcover', paint: { 'fill-color': '#e4ecd8', 'fill-opacity': 0.6 } },
+        { id: 'park', type: 'fill', source: 'ofm', 'source-layer': 'park', paint: { 'fill-color': '#cfe8c8', 'fill-opacity': 0.6 } },
+        { id: 'water', type: 'fill', source: 'ofm', 'source-layer': 'water', paint: { 'fill-color': '#a7cbe8' } },
+        { id: 'building', type: 'fill', source: 'ofm', 'source-layer': 'building', minzoom: 13, paint: { 'fill-color': '#d8dce1' } },
+        { id: 'roads', type: 'line', source: 'ofm', 'source-layer': 'transportation', paint: { 'line-color': '#c9ccd1', 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 0.5, 16, 3] } },
+        { id: 'boundary', type: 'line', source: 'ofm', 'source-layer': 'boundary', paint: { 'line-color': '#b9a7c9', 'line-dasharray': [2, 2] } },
+        {
+          id: 'place-labels', type: 'symbol', source: 'ofm', 'source-layer': 'place',
+          layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'], 'text-size': 12 },
+          paint: { 'text-color': '#3a3f47', 'text-halo-color': '#f4f6f8', 'text-halo-width': 1.2 },
+        },
+      ],
+    },
+    center: [-118.2437, 34.0522], // Los Angeles
+    zoom: 10,
+    pitch: 0,
+    maxPitch: 0,       // keep the map flat - no 3D tilt
+    dragRotate: false,  // and no rotation, so panning stays intuitive
+    touchPitch: false,
+    pitchWithRotate: false,
+  });
+  map.touchZoomRotate.disableRotation();
+  map.keyboard.disableRotation();
+  map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+</script>
 </body>
 </html>

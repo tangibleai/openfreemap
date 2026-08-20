@@ -337,11 +337,22 @@
         mode: '0755'
       tags: [homepage]
 
-    - name: Render homepage (API docs) from repo template
+    - name: Render homepage from repo template
       ansible.builtin.template:
         src: templates/index.html.j2
         dest: /data/nginx/html/index.html
         mode: '0644'
+      notify: reload nginx
+      tags: [homepage]
+
+    - name: Render OpenAPI spec + Swagger UI docs (/docs) from repo templates
+      ansible.builtin.template:
+        src: "templates/{{ item }}"
+        dest: "/data/nginx/html/{{ item | regex_replace('\\.j2$', '') }}"
+        mode: '0644'
+      loop:
+        - openapi.json.j2
+        - docs.html.j2
       notify: reload nginx
       tags: [homepage]
 
