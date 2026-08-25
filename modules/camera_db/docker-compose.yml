@@ -1,0 +1,43 @@
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-camera_db}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-camera_db}
+      POSTGRES_DB: ${POSTGRES_DB:-camera_db}
+    ports:
+      - '127.0.0.1:5432:5432'
+    volumes:
+      - camera_db_data:/var/lib/postgresql/data
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+    # start_period covers the official postgres image's first-run dance:
+    # initdb -> run docker-entrypoint-initdb.d/*.sql against a temporary
+    # instance -> stop -> restart for real. pg_isready can succeed against
+    # that temporary instance, so a short healthcheck can flip "healthy"
+    # right before the restart-induced connection-refused window; requiring
+    # `retries` consecutive passes (via start_period holding off the first
+    # few) makes the check land after the real server is up.
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-camera_db}']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    restart: unless-stopped
+
+  api:
+    build: .
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-camera_db}:${POSTGRES_PASSWORD:-camera_db}@db:5432/${POSTGRES_DB:-camera_db}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:4321}
+    ports:
+      - '127.0.0.1:8000:8000'
+    depends_on:
+      db:
+        condition: service_healthy
+    # If it still races the db's restart-for-real window, docker restarts it
+    # rather than leaving it exited (compose's default is no restart at all).
+    restart: unless-stopped
+
+volumes:
+  camera_db_data:

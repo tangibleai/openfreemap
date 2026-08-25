@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <title>Camera Map</title>
+    <meta property="og:description" content="Directional ALPR camera pins on an OpenFreeMap MapLibre map." />
+    <meta charset='utf-8'>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <link rel='stylesheet' href='https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.css' />
+    <link rel='stylesheet' href='src/maplibre-box.css' />
+
+    <script src='https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js'></script>
+    <script src='src/tooltip.js'></script>
+    <script src='src/memory.js'></script>
+    <script src='src/popups.js'></script>
+    <script src='src/api.js'></script>
+    <script src='src/baseStyle.js'></script>
+    <script src='src/cameraIcon.js'></script>
+    <script src='src/pinStyle.js'></script>
+    <script src='src/targetIcon.js'></script>
+    <script src='src/mapView.js'></script>
+    <script src='src/navCluster.js'></script>
+    <script src='src/shortcuts.js'></script>
+    <script src='src/mapLibreBox.js'></script>
+
+    <style>
+        body { margin: 0; padding: 0; }
+        /* Not full-viewport-width: a narrower map means fewer tiles for the
+           first paint. Tall on purpose so more land north/south of the
+           center is visible without zooming out. */
+        #map {
+            height: 120vh;
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+    </style>
+</head>
+<body>
+<div id="map"></div>
+
+<script>
+    // The whole page is now one component instantiation - everything that
+    // used to be inline here lives in src/mapLibreBox.js, so the same map
+    // can be embedded elsewhere (a small panel on the homepage, a tab in
+    // the rtod Next.js app) without any of it being copied.
+    new MapLibreBox({ container: 'map' });
+</script>
+</body>
+</html>

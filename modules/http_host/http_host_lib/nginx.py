@@ -177,6 +177,16 @@ def create_location_blocks(*, local, domain):
     with open(config.nginx_confs / 'location_static.conf') as fp:
         location_str += '\n' + fp.read()
 
+    # Extension point for locations belonging to services that only exist on
+    # a particular host (see ansible/camera_map.yml, which drops a /cameras/
+    # conf in here). Keeping them out of location_static.conf matters: that
+    # file is part of this module and is appended verbatim to EVERY vhost on
+    # EVERY tile server deployed from this repo, so a hardcoded proxy_pass
+    # there would publicly expose whatever happened to be on that port on an
+    # unrelated host. A wildcard include that matches nothing is not an
+    # error, so hosts with no drop-ins are unaffected.
+    location_str += '\n    include /data/nginx/site_locations/*.conf;\n'
+
     return location_str, curl_text
 
 

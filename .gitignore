@@ -1,3 +1,5 @@
+.env
+
 *.pyc
 *.egg-info
 
@@ -21,3 +23,4 @@ venv
 /pnpm-lock.yaml
 
 /deploy-*.sh
+.secrets/

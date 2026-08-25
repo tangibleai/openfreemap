@@ -93,12 +93,12 @@
 <main>
   <h1>{{ domain_direct }}</h1>
   <p class="lede">
-    Self-hosted <a href="https://openfreemap.org/">OpenFreeMap</a> vector tile server
-    <span class="badge">{{ 'planet + monaco test area' if not skip_planet else 'monaco test area only (SKIP_PLANET=true)' }}</span>
+    Self-hosted vector map tile server based on a fork of the official <a href="https://github.com/openfreemap/openfreemap">openfreemap</a> project.
   </p>
 
   <div id="map"></div>
   <p class="map-caption">Live from this server's <code>/planet</code> tiles · pan and zoom to explore ·
+    <a href="/cameras/">open the full camera map →</a><br>
     map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors</p>
 
   <p><a href="/docs">Interactive API docs (Swagger UI) →</a></p>
@@ -145,7 +145,7 @@
       // ...
     ],
   },
-  center: [-118.2437, 34.0522], // Los Angeles
+  center: [-117.08684, 32.75364], // City Heights, San Diego
   zoom: 10,
 });</code></pre>
   <p>For a full cartographic style (roads, labels, POIs) out of the box, use one of
@@ -163,43 +163,29 @@
     on {{ deploy_timestamp }}.
   </footer>
 </main>
+<link rel="stylesheet" href="/cameras/src/maplibre-box.css">
 <script src="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js"></script>
-<script>
-  const map = new maplibregl.Map({
+{% for m in [
+  'tooltip', 'memory', 'popups', 'api', 'baseStyle', 'cameraIcon', 'pinStyle',
+  'targetIcon', 'mapView', 'navCluster', 'shortcuts', 'mapLibreBox'
+] %}<script src="/cameras/src/{{ m }}.js"></script>
+{% endfor %}<script>
+  // The same MapLibreBox component the full map at /cameras/ uses, in its
+  // compact preset - so this homepage panel and that page can never drift
+  // apart the way the old hand-inlined copy of the style and the URL-param
+  // handling had. Compact drops the memory/reticle machinery and the URL
+  // rewriting, which a small embedded panel shouldn't own.
+  new MapLibreBox({
     container: 'map',
-    attributionControl: false,
-    style: {
-      version: 8,
-      glyphs: 'https://{{ domain_direct }}/fonts/{fontstack}/{range}.pbf',
-      sources: {
-        ofm: { type: 'vector', url: 'https://{{ domain_direct }}/planet' },
-      },
-      layers: [
-        { id: 'background', type: 'background', paint: { 'background-color': '#f4f6f8' } },
-        { id: 'landcover', type: 'fill', source: 'ofm', 'source-layer': 'landcover', paint: { 'fill-color': '#e4ecd8', 'fill-opacity': 0.6 } },
-        { id: 'park', type: 'fill', source: 'ofm', 'source-layer': 'park', paint: { 'fill-color': '#cfe8c8', 'fill-opacity': 0.6 } },
-        { id: 'water', type: 'fill', source: 'ofm', 'source-layer': 'water', paint: { 'fill-color': '#a7cbe8' } },
-        { id: 'building', type: 'fill', source: 'ofm', 'source-layer': 'building', minzoom: 13, paint: { 'fill-color': '#d8dce1' } },
-        { id: 'roads', type: 'line', source: 'ofm', 'source-layer': 'transportation', paint: { 'line-color': '#c9ccd1', 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 0.5, 16, 3] } },
-        { id: 'boundary', type: 'line', source: 'ofm', 'source-layer': 'boundary', paint: { 'line-color': '#b9a7c9', 'line-dasharray': [2, 2] } },
-        {
-          id: 'place-labels', type: 'symbol', source: 'ofm', 'source-layer': 'place',
-          layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'], 'text-size': 12 },
-          paint: { 'text-color': '#3a3f47', 'text-halo-color': '#f4f6f8', 'text-halo-width': 1.2 },
-        },
-      ],
-    },
-    center: [-118.2437, 34.0522], // Los Angeles
-    zoom: 10,
-    pitch: 0,
-    maxPitch: 0,       // keep the map flat - no 3D tilt
-    dragRotate: false,  // and no rotation, so panning stays intuitive
-    touchPitch: false,
-    pitchWithRotate: false,
+    compact: true,
+    tileHost: '{{ domain_direct }}',
+    view: { center: [-117.08684, 32.75364], zoom: 12 },
+    // compact turns these off by default, but this page has always
+    // honored ?lng=&lat=&zoom= and kept the address bar in step, so they
+    // stay on here.
+    readViewFromUrl: true,
+    syncViewToUrl: true,
   });
-  map.touchZoomRotate.disableRotation();
-  map.keyboard.disableRotation();
-  map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
 </script>
 </body>
 </html>

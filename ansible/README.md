@@ -56,3 +56,26 @@ curl -sI https://YOUR_DOMAIN/monaco | sort
 ```
 
 Or check the `test with:` curl lines printed at the end of the sync task's output.
+
+## camera_map (same host, additional service)
+
+`camera_map.yml` deploys the [`camera_db`](../modules/camera_db)
+Postgres+PostGIS/FastAPI backend (in Docker) and the
+[`camera_map`](../modules/camera_map) MapLibre frontend to the *same* host
+as `site.yml` - it targets the `ofm_http_host` group via the same
+`inventory.py`/`config/.env`, since map.totalgood.org already runs the
+http-host tile server from this repo. It deliberately doesn't touch
+nginx/certbot itself: the `/cameras/` and `/cameras/api/` locations are
+wired up in `modules/http_host/http_host_lib/nginx_confs/location_static.conf`
+(part of the http_host module), so pushing them is just the normal
+`site.yml --tags upload,sync`. A full deploy is:
+
+```
+ansible-playbook site.yml --tags upload,sync   # ships the new nginx
+                                                # locations, reloads nginx
+ansible-playbook camera_map.yml                # docker, camera_db, seed,
+                                                # frontend static files
+```
+
+See the comment header in `camera_map.yml` for required vars
+(`camera_db_postgres_password`, `camera_db_overpass_user_agent`).

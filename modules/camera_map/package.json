@@ -1,0 +1,34 @@
+{
+  "name": "@ofm/camera-map",
+  "version": "0.1.0",
+  "private": true,
+  "description": "MapLibreBox - an embeddable camera map component (vanilla class + React wrapper) backed by the camera_db PostGIS API",
+  "main": "src/browserBundle.js",
+  "exports": {
+    ".": "./src/browserBundle.js",
+    "./react": "./react/MapLibreBox.jsx",
+    "./style.css": "./src/maplibre-box.css",
+    "./src/*": "./src/*"
+  },
+  "files": [
+    "src",
+    "react",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "jest"
+  },
+  "peerDependencies": {
+    "maplibre-gl": ">=5",
+    "react": ">=18"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "jest": "^29.7.0",
+    "jest-environment-jsdom": "^30.4.1"
+  }
+}

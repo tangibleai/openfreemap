@@ -256,6 +256,12 @@
         - /data/nginx/sites
         - /data/nginx/acme-challenges
         - /data/nginx/certs
+        # Wildcard-included into every generated vhost by
+        # http_host_lib/nginx.py, for locations belonging to services that
+        # only run on this particular host (see ansible/camera_map.yml).
+        # Empty on a plain tile server, which is why the include matching
+        # nothing has to stay harmless.
+        - /data/nginx/site_locations
       tags: [http_host, nginx]
 
     - name: Check whether the dummy self-signed cert exists

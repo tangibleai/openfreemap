@@ -5,10 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ domain_direct }} — API docs</title>
 <meta name="robots" content="noindex, nofollow">
-<link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5/swagger-ui.css">
+<link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5.32.14/swagger-ui.css">
 <style>
-  :root { color-scheme: light dark; }
+  /* swagger-ui.css is light-theme only (white input backgrounds, dark text
+     assuming light UA form-control styling). Force light color-scheme so a
+     dark-mode browser doesn't apply white text on top of that white
+     background - otherwise Try It Out fields become invisible. */
+  :root { color-scheme: light; }
   body { margin: 0; background: #fff; }
+  .swagger-ui input[type=text], .swagger-ui textarea { color: #3b4151; }
   #topbar {
     font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
     padding: 0.6rem 1rem;
@@ -21,12 +26,14 @@
 <body>
 <div id="topbar"><a href="/">&larr; {{ domain_direct }}</a></div>
 <div id="swagger-ui"></div>
-<script src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
+<script src="https://unpkg.com/swagger-ui-dist@5.32.14/swagger-ui-bundle.js"></script>
 <script>
   SwaggerUIBundle({
     url: '/openapi.json',
     dom_id: '#swagger-ui',
     presets: [SwaggerUIBundle.presets.apis],
+    validatorUrl: null, // don't ping validator.swagger.io - it's also known to
+                         // re-render mid-edit and reset in-progress Try It Out fields
   });
 </script>
 </body>
