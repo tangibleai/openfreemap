@@ -15,8 +15,9 @@
   --accent-fill: rgba(31, 111, 235, 0.3);
   --accent-saved: #b5179e;
   --accent-saved-fill: rgba(181, 23, 158, 0.3);
-  --muted: #9aa4b2;
-  --muted-fill: rgba(154, 164, 178, 0.3);
+  /* Label halo, so the slot number beside a memory pin stays readable
+     whatever the tiles under it look like. */
+  --halo: #f8fafb;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -25,6 +26,7 @@
     --accent-fill: rgba(110, 168, 254, 0.3);
     --accent-saved: #f072d0;
     --accent-saved-fill: rgba(240, 114, 208, 0.3);
+    --halo: rgba(20, 23, 28, 0.8);
   }
 }
 
@@ -109,18 +111,24 @@
 .maplibre-box .nav-cluster-btn:hover { background: #f2f2f2; }
 .maplibre-box .nav-cluster-btn:active { box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.3); }
 
+/* The target at the middle of the pan cross. Pink in BOTH states, because
+   this is the one control that saves a location and it has to be
+   recognisable as the same object as the pink pins it drops - it used to be
+   grey until something was already saved, which made "the pink target
+   button" invisible right up until you had found it by accident. Saved
+   state is carried by the fill instead: hollow = nothing saved here,
+   filled = this exact center is a memory. */
 .maplibre-box .nav-cluster-target::before {
   content: '';
   display: block;
   width: 17px;
   height: 17px;
   border-radius: 50%;
-  border: 1.5px solid var(--muted);
-  background: radial-gradient(circle, var(--muted-fill) 0 55%, transparent 55%);
+  border: 1.5px solid var(--accent-saved);
+  background: transparent;
 }
 
 .maplibre-box .nav-cluster-target.is-active::before {
-  border-color: var(--accent-saved);
   background: radial-gradient(circle, var(--accent-saved-fill) 0 55%, transparent 55%);
 }
 

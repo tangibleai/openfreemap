@@ -4,6 +4,7 @@ against the Docker Postgres+PostGIS from conftest.py."""
 import httpx
 import pytest
 import pytest_asyncio
+from camera_db.schemas import MAX_MEMORY_SLOT, MIN_MEMORY_SLOT
 
 
 pytestmark = pytest.mark.asyncio
@@ -137,15 +138,25 @@ async def test_create_memory_tags_and_source(client):
 
 
 async def test_create_memory_rejects_out_of_range_slot(client):
-    for slot in (-1, 10):
+    # Slots are 1-10. Zero is rejected too: the numbering is user-facing, and
+    # a "memory0" tag would be unreachable by the client, which only ever
+    # looks for memory1..memory10.
+    for slot in (0, MIN_MEMORY_SLOT - 1, MAX_MEMORY_SLOT + 1):
         res = await client.post('/pins/memory', json={'lng': 0, 'lat': 0, 'zoom': 10, 'slot': slot})
         assert res.status_code == 422
 
 
+async def test_create_memory_accepts_both_ends_of_the_slot_range(client):
+    for slot in (MIN_MEMORY_SLOT, MAX_MEMORY_SLOT):
+        res = await client.post('/pins/memory', json={'lng': 0, 'lat': 0, 'zoom': 10, 'slot': slot})
+        assert res.status_code == 201
+        assert res.json()['tags'][f'memory{slot}'] == 'yes'
+
+
 async def test_by_ids_returns_only_requested_pins(client):
-    a = (await client.post('/pins/memory', json={'lng': 1, 'lat': 1, 'zoom': 10, 'slot': 0})).json()
-    b = (await client.post('/pins/memory', json={'lng': 2, 'lat': 2, 'zoom': 10, 'slot': 1})).json()
-    await client.post('/pins/memory', json={'lng': 3, 'lat': 3, 'zoom': 10, 'slot': 2})
+    a = (await client.post('/pins/memory', json={'lng': 1, 'lat': 1, 'zoom': 10, 'slot': 1})).json()
+    b = (await client.post('/pins/memory', json={'lng': 2, 'lat': 2, 'zoom': 10, 'slot': 2})).json()
+    await client.post('/pins/memory', json={'lng': 3, 'lat': 3, 'zoom': 10, 'slot': 3})
 
     res = await client.get('/pins/by-ids', params={'ids': f'{a["id"]},{b["id"]}'})
     assert res.status_code == 200
@@ -156,7 +167,7 @@ async def test_by_ids_returns_only_requested_pins(client):
 async def test_by_ids_skips_unknown_ids(client):
     import uuid
 
-    a = (await client.post('/pins/memory', json={'lng': 1, 'lat': 1, 'zoom': 10, 'slot': 0})).json()
+    a = (await client.post('/pins/memory', json={'lng': 1, 'lat': 1, 'zoom': 10, 'slot': 2})).json()
     res = await client.get('/pins/by-ids', params={'ids': f'{a["id"]},{uuid.uuid4()}'})
     assert res.status_code == 200
     assert [p['id'] for p in res.json()] == [a['id']]
@@ -169,7 +180,7 @@ async def test_by_ids_rejects_non_uuid(client):
 
 async def test_memory_is_editable_and_deletable_like_any_pin(client):
     pin = (
-        await client.post('/pins/memory', json={'lng': 1, 'lat': 1, 'zoom': 10, 'slot': 0})
+        await client.post('/pins/memory', json={'lng': 1, 'lat': 1, 'zoom': 10, 'slot': 1})
     ).json()
 
     res = await client.patch(f'/pins/{pin["id"]}', json={'notes': 'home'})

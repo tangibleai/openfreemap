@@ -62,20 +62,24 @@ describe('targetDataUri', () => {
   });
 });
 
+// memoryLayer takes its colors from the caller's resolved theme; these are
+// the light-theme values from maplibre-box.css.
+const THEME = { text: '#b5179e', halo: '#f8fafb' };
+
 describe('memoryLayer', () => {
   test('is a symbol layer bound to the given source and image', () => {
-    const layer = memoryLayer('memories', 'target-icon');
+    const layer = memoryLayer('memories', 'target-icon', THEME);
     expect(layer.type).toBe('symbol');
     expect(layer.source).toBe('memories');
     expect(layer.layout['icon-image']).toBe('target-icon');
   });
 
   test('labels each memory with its slot', () => {
-    const layer = memoryLayer('memories', 'target-icon');
+    const layer = memoryLayer('memories', 'target-icon', THEME);
     expect(layer.layout['text-field']).toEqual(['coalesce', ['get', 'slot_label'], '']);
   });
 
   test('has a distinct id from the camera pin layer', () => {
-    expect(memoryLayer('memories', 'target-icon').id).toBe('memory-pins');
+    expect(memoryLayer('memories', 'target-icon', THEME).id).toBe('memory-pins');
   });
 });

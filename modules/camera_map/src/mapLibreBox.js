@@ -16,6 +16,8 @@
 //   view           { center: [lng, lat], zoom } starting view
 //   readViewFromUrl  honor ?lng=&lat=&zoom= on load          (default true)
 //   syncViewToUrl    rewrite the address bar while panning   (default true)
+//   persistViewInCookie  restore the last view from a cookie on a later
+//                    visit to the bare base URL           (see PRESETS)
 //   memories       enable saved locations + reticle + target (default true)
 //   navCluster     show the pan/target cross                 (default true)
 //   compact        preset for small embeds: no URL sync, no memories,
@@ -23,22 +25,66 @@
 
 const DEFAULT_VIEW = { center: [-117.08684, 32.75364], zoom: 12 };
 
+// Mirrors the LIGHT-theme values in maplibre-box.css, and is consulted only
+// when the stylesheet's own value is unavailable - see _themeColor. Light
+// only is a deliberate floor rather than a second palette: both loaders
+// (ansible/templates/index.html.j2's render-blocking <link>, and
+// react/MapLibreBox.jsx awaiting the link's onload) guarantee the real
+// stylesheet is there, so this is what keeps a *misconfigured* embed
+// legible, not a theme in its own right.
+const THEME_FALLBACKS = {
+  '--accent': '#1f6feb',
+  '--accent-fill': 'rgba(31, 111, 235, 0.3)',
+  '--accent-saved': '#b5179e',
+  '--accent-saved-fill': 'rgba(181, 23, 158, 0.3)',
+  '--halo': '#f8fafb',
+};
+
 function resolveContainer(container) {
   const el = typeof container === 'string' ? document.getElementById(container) : container;
   if (!el) throw new Error(`MapLibreBox: container ${container} not found`);
   return el;
 }
 
+// What `compact: true` means, as data rather than five parallel `!compact`
+// expressions: a small embedded panel is just a legible little map, with no
+// address-bar rewriting, no cookie it could pick up from elsewhere on the
+// same site, and no saved-location UI.
+const COMPACT_PRESET = {
+  readViewFromUrl: false,
+  syncViewToUrl: false,
+  persistViewInCookie: false,
+  memories: false,
+  navCluster: false,
+};
+
+const FULL_PRESET = {
+  readViewFromUrl: true,
+  syncViewToUrl: true,
+  persistViewInCookie: true,
+  memories: true,
+  navCluster: true,
+};
+
 class MapLibreBox {
   constructor(options = {}) {
-    const compact = !!options.compact;
+    // Drop keys explicitly passed as undefined before merging, so a wrapper
+    // that always spells out every option - react/MapLibreBox.jsx passes
+    // `view` whether or not it got the prop - reads as "didn't ask" rather
+    // than as "asked for undefined", which would blow away the default it
+    // is spread over.
+    const given = Object.fromEntries(
+      Object.entries(options).filter(([, value]) => value !== undefined)
+    );
+    const compact = !!given.compact;
     this.options = {
       view: DEFAULT_VIEW,
-      readViewFromUrl: !compact,
-      syncViewToUrl: !compact,
-      memories: !compact,
-      navCluster: !compact,
-      ...options,
+      ...(compact ? COMPACT_PRESET : FULL_PRESET),
+      // An embedder who names a `view` means it, so a year-old cookie must
+      // not quietly override it - that reads as a bug. Asking for both is
+      // still allowed, by passing persistViewInCookie explicitly.
+      ...('view' in given ? { persistViewInCookie: false } : {}),
+      ...given,
       compact,
     };
 
@@ -54,7 +100,6 @@ class MapLibreBox {
     this._drag = null;
     this._timers = { toast: null, dwell: null, fetch: null, dragFrame: null };
     this._listeners = [];
-    this._cameraLayersReady = false;
 
     this._buildDom();
     this._createMap();
@@ -99,9 +144,18 @@ class MapLibreBox {
           ? Base.PUBLIC_STYLE_URL
           : Base.selfHostedStyle(window.location.host));
 
+    // Priority: an explicit ?lng=&lat=&zoom=, then the cookie's last view (a
+    // returning visit to the bare base URL), then the configured default.
+    // parseMapViewFromQuery already falls back per field to a `defaults`,
+    // so handing it the lower two tiers as that argument buys the whole
+    // three-tier priority without a second copy of the fallback logic.
+    const cookieView = this.options.persistViewInCookie
+      ? window.CameraMapView.readViewCookie(document.cookie)
+      : null;
+    const defaultView = cookieView || this.options.view;
     const view = this.options.readViewFromUrl
-      ? window.CameraMapView.parseMapViewFromQuery(window.location.search, this.options.view)
-      : this.options.view;
+      ? window.CameraMapView.parseMapViewFromQuery(window.location.search, defaultView)
+      : defaultView;
 
     this.map = new maplibregl.Map({
       container: this._mapEl,
@@ -118,9 +172,18 @@ class MapLibreBox {
 
     if (this.options.navCluster) this._addNavCluster();
     if (this.options.memories) this._addReticle();
-    if (this.options.syncViewToUrl) this._on('moveend', () => this._syncUrl());
+    if (this.options.syncViewToUrl || this.options.persistViewInCookie) {
+      this._on('moveend', () => this._persistView());
+    }
 
     this._on('load', () => {
+      // Layers first, camera data second, and deliberately NOT the other way
+      // round: the memory source, the target icon and loadMemories() used to
+      // hang off the camera fetch's success path, so any camera_db hiccup -
+      // an empty region, a 502, a cold container - took the whole memory
+      // feature down with it. Memories are the user's own data and must
+      // survive a camera outage.
+      this._installLayers().catch((err) => console.error('could not install map layers', err));
       this._refreshCameras();
       this._on('moveend', () => {
         if (this.options.memories) this._refreshTargetState();
@@ -161,7 +224,7 @@ class MapLibreBox {
   goToMemory(memoryLike) {
     const view = window.CameraMemory.memoryView(memoryLike, this.map.getZoom());
     this.map.jumpTo({ center: [view.lng, view.lat], zoom: view.zoom });
-    if (this.options.syncViewToUrl) this._syncUrl(view);
+    this._persistView(view);
     this._refreshTargetState();
   }
 
@@ -247,12 +310,29 @@ class MapLibreBox {
 
   // --- internals: view + url ------------------------------------------
 
-  _syncUrl(view) {
+  _currentView() {
     const center = this.map.getCenter();
-    const qs = window.CameraMapView.buildMapViewQuery(
-      view || { lng: center.lng, lat: center.lat, zoom: this.map.getZoom() }
-    );
-    history.replaceState(null, '', `?${qs}`);
+    return { lng: center.lng, lat: center.lat, zoom: this.map.getZoom() };
+  }
+
+  // Both external records of "where the map is" - the address bar and the
+  // returning-visit cookie - written from one reading of the view.
+  _persistView(view) {
+    const View = window.CameraMapView;
+    const current = view || this._currentView();
+    if (this.options.syncViewToUrl) {
+      history.replaceState(null, '', `?${View.buildMapViewQuery(current)}`);
+    }
+    if (this.options.persistViewInCookie) {
+      document.cookie = View.viewCookieAssignment(current, { secure: this._secureCookies() });
+    }
+  }
+
+  // A Secure cookie is silently dropped over plain http, which would make
+  // saved state appear to write and then vanish on reload when testing
+  // against a dev VM by IP. Both cookie writers ask here.
+  _secureCookies() {
+    return window.location.protocol === 'https:';
   }
 
   _bbox() {
@@ -285,73 +365,99 @@ class MapLibreBox {
       console.error('could not load camera data', err);
       return;
     }
-    if (!this.map || !this.map.getStyle()) return; // removed mid-flight
-
-    if (this._cameraLayersReady) {
-      this.map.getSource('cameras').setData(cameras);
-      return;
-    }
-    this._cameraLayersReady = true;
-    await this._installLayers(cameras);
+    const source = this._live() && this.map.getSource('cameras');
+    if (source) source.setData(cameras);
   }
 
-  async _installLayers(cameras) {
+  // Both sources are added synchronously, before the first await, so a
+  // _refreshCameras() started right after this call always finds its source.
+  async _installLayers() {
     const Pin = window.CameraPinStyle;
     const Icon = window.CameraIcon;
     const Target = window.CameraTarget;
+    const empty = { type: 'FeatureCollection', features: [] };
 
     this.map.addSource('cameras', {
-      type: 'geojson', data: cameras, cluster: true, clusterMaxZoom: 15, clusterRadius: 40,
+      type: 'geojson', data: empty, cluster: true, clusterMaxZoom: 15, clusterRadius: 40,
     });
     if (this.options.memories) {
       this.map.addSource('memories', { type: 'geojson', data: this._memoriesToGeoJSON() });
     }
 
-    const images = [this._loadImage('camera-icon', Icon.cameraIconDataUri(), Icon.ICON_SIZE)];
-    if (this.options.memories) {
-      images.push(this._loadImage('target-icon', Target.targetDataUri({
-        fill: this._themeColor('--accent-saved-fill'),
-        ring: this._themeColor('--accent-saved'),
-      }), Target.TARGET_SIZE));
-    }
+    // Kicked off before the icons rather than after them: the memories
+    // source already exists, so this request has no reason to wait behind
+    // two SVG decodes. Its own failures are handled inside loadMemories().
+    const memories = this.options.memories ? this.loadMemories() : null;
 
+    // One independent path per icon, so a decode failure costs only its own
+    // layers - the camera pins and the memory pins must not be able to take
+    // each other down.
+    await Promise.all([
+      this._withIcon('camera-icon', Icon.cameraIconDataUri(), Icon.ICON_SIZE, () => {
+        this.map.addLayer(Pin.cameraClusterLayer('cameras'));
+        this.map.addLayer(Pin.cameraClusterCountLayer('cameras'));
+        this.map.addLayer(Icon.cameraIconLayer('cameras', 'camera-icon'));
+      }),
+      this.options.memories
+        ? this._withIcon('target-icon', Target.targetDataUri({
+          fill: this._themeColor('--accent-saved-fill'),
+          ring: this._themeColor('--accent-saved'),
+        }), Target.TARGET_SIZE, () => {
+          this.map.addLayer(Target.memoryLayer('memories', 'target-icon', {
+            text: this._themeColor('--accent-saved'),
+            halo: this._themeColor('--halo'),
+          }));
+        })
+        : null,
+    ]);
+
+    if (!this._live()) return; // removed mid-flight
+    this._wireInteractions();
+    await memories;
+  }
+
+  // Register one SVG data URI as a map image, then add the layers that draw
+  // with it. Layers are added only if the image decoded AND the map is still
+  // alive, so neither a bad icon nor a teardown mid-decode throws.
+  async _withIcon(id, dataUri, size, addLayers) {
     try {
-      await Promise.all(images);
+      await this._loadImage(id, dataUri, size);
     } catch (err) {
-      console.error('could not build map icons', err);
+      console.error(`could not build the ${id}`, err);
       return;
     }
-    if (!this.map || !this.map.getStyle()) return;
-
-    this.map.addLayer(Pin.cameraClusterLayer('cameras'));
-    this.map.addLayer(Pin.cameraClusterCountLayer('cameras'));
-    this.map.addLayer(Icon.cameraIconLayer('cameras', 'camera-icon'));
-    if (this.options.memories) {
-      this.map.addLayer(Target.memoryLayer('memories', 'target-icon'));
-    }
-
-    this._wireInteractions();
-    if (this.options.memories) this.loadMemories();
+    if (this._live()) addLayers();
   }
 
   _memoriesToGeoJSON() {
     const Memory = window.CameraMemory;
     return {
       type: 'FeatureCollection',
-      features: this._memories.map((m) => ({
-        type: 'Feature',
-        geometry: { type: 'Point', coordinates: [m.lon, m.lat] },
-        properties: {
-          ...m,
-          slot_label: String(Memory.memorySlotFromTags(m.tags) ?? ''),
-          zoom: m.tags && m.tags.zoom,
-        },
-      })),
+      features: this._memories.map((m) => {
+        const tags = Memory.parseTags(m.tags);
+        return {
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [m.lon, m.lat] },
+          properties: {
+            ...m,
+            slot_label: String(Memory.memorySlotFromTags(tags) ?? ''),
+            zoom: tags.zoom,
+          },
+        };
+      }),
     };
   }
 
+  // Whether the map is still usable. `remove()` leaves `this.map` in place
+  // but torn down, and an in-flight fetch or icon decode can land after it -
+  // note this deliberately does NOT call getStyle(), which serializes every
+  // layer and source just to be read as a boolean.
+  _live() {
+    return !!this.map && !this._removed;
+  }
+
   _renderMemories() {
-    const source = this.map && this.map.getSource('memories');
+    const source = this._live() && this.map.getSource('memories');
     if (source) source.setData(this._memoriesToGeoJSON());
   }
 
@@ -362,7 +468,9 @@ class MapLibreBox {
   }
 
   _saveMemoryIds(ids) {
-    document.cookie = window.CameraMemory.memoryCookieAssignment(ids);
+    document.cookie = window.CameraMemory.memoryCookieAssignment(ids, {
+      secure: this._secureCookies(),
+    });
   }
 
   _currentMemory() {
@@ -371,13 +479,21 @@ class MapLibreBox {
 
   // --- internals: reticle, hint, toast ----------------------------------
 
+  // Read off `this.container`, NOT document.documentElement: maplibre-box.css
+  // declares these tokens on `.maplibre-box` (deliberately, so a host page's
+  // own palette is untouched), so looking them up on the root element
+  // returned '' for every one of them - which is how the pink target reticle
+  // and the pink memory pins ended up rendering as plain black SVG defaults.
+  // THEME_FALLBACKS is the floor under a missing stylesheet.
+  //
+  // Colors are sampled when a layer or icon is built and never re-read: the
+  // target SVG is baked into map.addImage and the label colors are literal
+  // paint values, so a theme flip mid-session needs a remount either way.
+  // The CSSStyleDeclaration is live and cheap to hold, so it is resolved
+  // once instead of per token.
   _themeColor(name) {
-    if (!this._themeCache) this._themeCache = {};
-    if (this._themeCache[name] === undefined) {
-      this._themeCache[name] = getComputedStyle(document.documentElement)
-        .getPropertyValue(name).trim();
-    }
-    return this._themeCache[name];
+    if (!this._computedStyle) this._computedStyle = getComputedStyle(this.container);
+    return this._computedStyle.getPropertyValue(name).trim() || THEME_FALLBACKS[name];
   }
 
   _addReticle() {
@@ -626,6 +742,7 @@ class MapLibreBox {
 
   /** Tear down the map and every listener/timer it installed. */
   remove() {
+    this._removed = true;
     for (const t of Object.values(this._timers)) if (t) clearTimeout(t);
     if (this._timers.dragFrame) cancelAnimationFrame(this._timers.dragFrame);
     for (const off of this._listeners) off();
@@ -638,9 +755,9 @@ class MapLibreBox {
 
 /* eslint-disable no-undef */
 if (typeof module === 'object' && module.exports) {
-  module.exports = { MapLibreBox, DEFAULT_VIEW };
+  module.exports = { MapLibreBox, DEFAULT_VIEW, THEME_FALLBACKS };
 }
 if (typeof window !== 'undefined') {
   window.MapLibreBox = MapLibreBox;
-  window.CameraMapLibreBox = { MapLibreBox, DEFAULT_VIEW };
+  window.CameraMapLibreBox = { MapLibreBox, DEFAULT_VIEW, THEME_FALLBACKS };
 }

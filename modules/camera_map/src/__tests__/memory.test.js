@@ -1,5 +1,8 @@
 const {
+  FIRST_MEMORY_SLOT,
+  LAST_MEMORY_SLOT,
   MAX_MEMORY_SLOTS,
+  parseTags,
   memorySlotTag,
   memorySlotFromTags,
   nextFreeSlot,
@@ -15,13 +18,29 @@ const {
 } = require('../memory');
 
 describe('slot tags', () => {
+  // Slots run 1-10, not 0-9: the number is shown to the user, and must stay
+  // in step with camera_db/schemas.py's MIN_MEMORY_SLOT/MAX_MEMORY_SLOT.
+  test('numbering starts at one', () => {
+    expect(FIRST_MEMORY_SLOT).toBe(1);
+    expect(LAST_MEMORY_SLOT).toBe(10);
+    expect(MAX_MEMORY_SLOTS).toBe(10);
+  });
+
   test('tag name matches the backend convention', () => {
-    expect(memorySlotTag(0)).toBe('memory0');
-    expect(memorySlotTag(9)).toBe('memory9');
+    expect(memorySlotTag(1)).toBe('memory1');
+    expect(memorySlotTag(10)).toBe('memory10');
   });
 
   test('reads the slot back out of a pin\'s tags', () => {
     expect(memorySlotFromTags({ memory: 'yes', memory3: 'yes' })).toBe(3);
+    expect(memorySlotFromTags({ memory: 'yes', memory1: 'yes' })).toBe(1);
+    expect(memorySlotFromTags({ memory: 'yes', memory10: 'yes' })).toBe(10);
+  });
+
+  test('still reads a legacy slot-0 pin, saved before slots were renumbered', () => {
+    // Nothing writes one any more - camera_db rejects slot 0 - but a browser
+    // whose cookie predates the renumbering can still be holding one, and it
+    // should label itself "0" rather than "?".
     expect(memorySlotFromTags({ memory: 'yes', memory0: 'yes' })).toBe(0);
   });
 
@@ -30,17 +49,40 @@ describe('slot tags', () => {
     expect(memorySlotFromTags({})).toBeNull();
     expect(memorySlotFromTags()).toBeNull();
   });
+
+  // MapLibre hands back object-valued feature properties as JSON strings, so
+  // the tags read off a clicked memory pin arrive serialized. Without this
+  // the popup could only ever report its slot as "?".
+  test('reads the slot out of tags that arrived as a JSON string', () => {
+    expect(memorySlotFromTags(JSON.stringify({ memory: 'yes', memory2: 'yes' }))).toBe(2);
+  });
+});
+
+describe('parseTags', () => {
+  test('passes an object through and parses a JSON string', () => {
+    expect(parseTags({ a: 1 })).toEqual({ a: 1 });
+    expect(parseTags('{"a":1}')).toEqual({ a: 1 });
+  });
+
+  test('degrades to {} rather than throwing on anything else', () => {
+    expect(parseTags('not json')).toEqual({});
+    expect(parseTags('null')).toEqual({});
+    expect(parseTags(null)).toEqual({});
+    expect(parseTags(undefined)).toEqual({});
+    expect(parseTags(42)).toEqual({});
+  });
 });
 
 describe('nextFreeSlot', () => {
   test('picks the lowest unused slot', () => {
-    expect(nextFreeSlot([])).toBe(0);
-    expect(nextFreeSlot([0, 1, 2])).toBe(3);
-    expect(nextFreeSlot([1, 2])).toBe(0); // fills the gap
+    expect(nextFreeSlot([])).toBe(1);
+    expect(nextFreeSlot([1, 2, 3])).toBe(4);
+    expect(nextFreeSlot([2, 3])).toBe(1); // fills the gap
+    expect(nextFreeSlot([0])).toBe(1); // a legacy slot 0 doesn't shadow slot 1
   });
 
   test('returns null when all ten slots are taken', () => {
-    const all = Array.from({ length: MAX_MEMORY_SLOTS }, (_, i) => i);
+    const all = Array.from({ length: MAX_MEMORY_SLOTS }, (_, i) => i + FIRST_MEMORY_SLOT);
     expect(nextFreeSlot(all)).toBeNull();
   });
 });
@@ -85,6 +127,13 @@ describe('cookie round-trip', () => {
     expect(assignment).toContain('path=/');
     expect(assignment).toContain('SameSite=Lax');
     expect(assignment).toMatch(/max-age=\d+/);
+    expect(assignment).toContain('Secure');
+  });
+
+  // A Secure cookie is dropped outright over plain http, which would make
+  // memories look like they saved and then vanish on reload against a dev VM.
+  test('omits Secure when the page is not https', () => {
+    expect(memoryCookieAssignment(['x'], { secure: false })).not.toContain('Secure');
   });
 });
 
@@ -115,8 +164,8 @@ describe('sameLocation / memoryAtLocation', () => {
 
 describe('moveMemory', () => {
   const memories = [
-    { id: 'a', lon: -118.24, lat: 34.05, tags: { memory: 'yes', memory0: 'yes', zoom: '12.00' }, notes: 'home' },
-    { id: 'b', lon: -117.08, lat: 32.75, tags: { memory: 'yes', memory1: 'yes', zoom: '15.00' } },
+    { id: 'a', lon: -118.24, lat: 34.05, tags: { memory: 'yes', memory1: 'yes', zoom: '12.00' }, notes: 'home' },
+    { id: 'b', lon: -117.08, lat: 32.75, tags: { memory: 'yes', memory2: 'yes', zoom: '15.00' } },
   ];
 
   test('moves only the named memory', () => {
@@ -156,6 +205,10 @@ describe('memoryView / memoryUrl', () => {
 
   test('accepts zoom already flattened onto feature properties', () => {
     expect(memoryView({ lon: 1, lat: 2, zoom: '15.5' }, 9).zoom).toBe(15.5);
+  });
+
+  test('reads zoom out of tags that arrived as a JSON string', () => {
+    expect(memoryView({ lon: 1, lat: 2, tags: '{"zoom":"13.25"}' }, 9).zoom).toBe(13.25);
   });
 
   test('falls back when a memory has no saved zoom', () => {

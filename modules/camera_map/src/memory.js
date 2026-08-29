@@ -3,34 +3,73 @@
 // shared with the backend (see camera_db/schemas.py MemoryCreate).
 //
 // Memory pins live in the same shared table as cameras and are tagged
-// `memory` + `memory{0-9}`. Those tags are not unique - many people
-// independently save their own "memory0" - so the tags alone can't say who
+// `memory` + `memory{1-10}`. Those tags are not unique - many people
+// independently save their own "memory1" - so the tags alone can't say who
 // owns what. Ownership is recorded ONLY as the id list in this cookie, which
 // is why a memory is visible just to the browser that created it.
 
+// Slots are numbered from 1, not 0: the number is user-facing (it is drawn
+// beside the pin and named in the toast), and "memory1" is what a person
+// expects their first saved location to be called. Kept in step with
+// camera_db/schemas.py's MIN_MEMORY_SLOT/MAX_MEMORY_SLOT.
+const FIRST_MEMORY_SLOT = 1;
 const MAX_MEMORY_SLOTS = 10;
+const LAST_MEMORY_SLOT = FIRST_MEMORY_SLOT + MAX_MEMORY_SLOTS - 1;
+
+// Slots used to be numbered 0-9, so a browser whose cookie predates the
+// renumbering can still be holding a pin tagged `memory0`. Nothing creates
+// one any more (camera_db rejects slot 0 outright), but it is still read
+// back, so such a pin labels itself "0" instead of "?" and still counts as
+// occupied. Dropping it from the range instead would have handed slot 1 out
+// twice to the same browser.
+const LEGACY_MEMORY_SLOT = 0;
 const MEMORY_SOURCE = 'memory';
 const MEMORY_COOKIE = 'ofm_camera_memories';
-const COOKIE_MAX_AGE = 31536000; // one year
+
+// Same lazy dep lookup the other modules use - see popups.js for why it is
+// resolved inside the functions rather than destructured at module scope.
+function memoryCookies() {
+  const cjs = typeof module === 'object' && module.exports;
+  return cjs ? require('./cookies') : window.CameraCookies;
+}
 
 function memorySlotTag(slot) {
   return `memory${slot}`;
 }
 
+// MapLibre flattens feature properties to scalars, so an object-valued
+// property like `tags` comes back out of a rendered feature as a JSON
+// *string* rather than the object the API returned. Everything that reads
+// tags goes through here, so the same helpers work on an API record and on a
+// clicked map feature alike - without it, a memory popup could only ever
+// report its slot as "?".
+function parseTags(tags) {
+  if (typeof tags === 'string') {
+    try {
+      const parsed = JSON.parse(tags);
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+  return tags && typeof tags === 'object' ? tags : {};
+}
+
 // The slot a memory pin occupies, read back from its tags. Returns null for
 // a pin that isn't a memory or has no slot tag.
-function memorySlotFromTags(tags = {}) {
-  for (let slot = 0; slot < MAX_MEMORY_SLOTS; slot++) {
+function memorySlotFromTags(rawTags = {}) {
+  const tags = parseTags(rawTags);
+  for (let slot = LEGACY_MEMORY_SLOT; slot <= LAST_MEMORY_SLOT; slot++) {
     if (tags[memorySlotTag(slot)] != null) return slot;
   }
   return null;
 }
 
-// Lowest slot 0-9 not already taken by this browser's memories, or null when
-// all ten are used (the UI then asks the user to free one first).
+// Lowest slot 1-10 not already taken by this browser's memories, or null
+// when all ten are used (the UI then asks the user to free one first).
 function nextFreeSlot(usedSlots) {
   const used = new Set(usedSlots);
-  for (let slot = 0; slot < MAX_MEMORY_SLOTS; slot++) {
+  for (let slot = FIRST_MEMORY_SLOT; slot <= LAST_MEMORY_SLOT; slot++) {
     if (!used.has(slot)) return slot;
   }
   return null;
@@ -55,12 +94,11 @@ function serializeMemoryCookie(ids) {
 }
 
 function readMemoryCookie(cookieString = '') {
-  const match = cookieString.match(new RegExp(`(?:^|; )${MEMORY_COOKIE}=([^;]*)`));
-  return parseMemoryCookie(match ? match[1] : null);
+  return parseMemoryCookie(memoryCookies().readCookie(cookieString, MEMORY_COOKIE));
 }
 
-function memoryCookieAssignment(ids) {
-  return `${MEMORY_COOKIE}=${serializeMemoryCookie(ids)}; max-age=${COOKIE_MAX_AGE}; path=/; SameSite=Lax; Secure`;
+function memoryCookieAssignment(ids, options) {
+  return memoryCookies().cookieAssignment(MEMORY_COOKIE, serializeMemoryCookie(ids), options);
 }
 
 // Two map centers count as "the same place" when they agree to ~1e-5 deg
@@ -90,7 +128,7 @@ function moveMemory(memories, id, { lng, lat }) {
 // MapLibre does) or still nested in tags; older memories have neither, so a
 // caller-supplied fallback stands in.
 function memoryView(memoryLike, fallbackZoom) {
-  const raw = memoryLike.zoom ?? (memoryLike.tags && memoryLike.tags.zoom);
+  const raw = memoryLike.zoom ?? parseTags(memoryLike.tags).zoom;
   const zoom = Number(raw);
   return {
     lng: Number(memoryLike.lon),
@@ -111,9 +149,12 @@ function memoryUrl(baseUrl, memoryLike, fallbackZoom) {
 }
 
 const CameraMemory = {
+  FIRST_MEMORY_SLOT,
+  LAST_MEMORY_SLOT,
   MAX_MEMORY_SLOTS,
   MEMORY_SOURCE,
   MEMORY_COOKIE,
+  parseTags,
   memorySlotTag,
   memorySlotFromTags,
   nextFreeSlot,

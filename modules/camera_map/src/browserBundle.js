@@ -8,6 +8,7 @@
 // window.CameraTooltip / window.CameraMemory at module scope, so those two
 // have to be installed first.
 
+require('./cookies');
 require('./tooltip');
 require('./memory');
 require('./popups');

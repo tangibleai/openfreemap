@@ -34,7 +34,14 @@ function targetDataUri(options) {
 // MapLibre symbol layer drawing saved memories as targets instead of the
 // camera triangle. Memories come from their own GeoJSON source, so no filter
 // on `source` is needed here.
-function memoryLayer(sourceId, imageId) {
+//
+// Colors are required, for the same reason the SVG's are: the slot number
+// beside the pin has to match the pin it labels, and the caller is the only
+// one holding the resolved theme. Defaults here would be a fourth copy of
+// the palette that nothing exercises and so nothing keeps current.
+// `text-halo-width` without a `text-halo-color` is silently no halo at all,
+// which left the number unreadable wherever the tiles underneath were busy.
+function memoryLayer(sourceId, imageId, { text, halo }) {
   return {
     id: 'memory-pins',
     type: 'symbol',
@@ -46,13 +53,15 @@ function memoryLayer(sourceId, imageId) {
       // Slot number beside the target, so a user with several memories can
       // tell them apart at a glance.
       'text-field': ['coalesce', ['get', 'slot_label'], ''],
-      'text-font': ['Noto Sans Regular'],
-      'text-size': 11,
+      'text-font': ['Noto Sans Bold'],
+      'text-size': 12,
       'text-offset': [0.9, 0],
       'text-anchor': 'left',
       'text-allow-overlap': true,
     },
     paint: {
+      'text-color': text,
+      'text-halo-color': halo,
       'text-halo-width': 1.5,
     },
   };

@@ -3,9 +3,11 @@
 Progress report and TODO for extracting the camera map into a portable
 component embeddable on both `map.totalgood.org` and `od.totalgood.org`.
 
-Status as of 2026-08-24: **both embeds are live and verified.** The
-remaining work is the rtod-side data integration and a set of known
-follow-ups, listed at the bottom.
+Status as of 2026-08-25: both embeds are live. The saved-locations
+("memory") feature had shipped broken and is now fixed - see **Memory
+feature repair** below - and the base style has been filled out with the
+street/place/POI labels it was missing. The remaining work is the rtod-side
+data integration and a set of known follow-ups, listed at the bottom.
 
 ---
 
@@ -29,6 +31,7 @@ MapLibre-free where it can be, so it is unit-testable without a browser:
 | Module | Responsibility |
 | --- | --- |
 | `mapLibreBox.js` | The component: map creation, layers, memories, drag, popups, lifecycle |
+| `cookies.js` | The cookie jar + this component's one cookie policy, shared by the two cookies below |
 | `api.js` | camera_db client; all endpoint knowledge, injectable `fetch` |
 | `baseStyle.js` | Self-hosted vector style + flat/north-up interaction options |
 | `cameraIcon.js` | Camera glyph (isosceles triangle) + its rotated symbol layer |
@@ -76,9 +79,15 @@ earlier one's `window.CameraX` if it genuinely ran after it.
 
 | Suite | Count |
 | --- | --- |
-| `modules/camera_map` (Jest) | 132 |
-| `modules/camera_db` (pytest, real PostGIS in Docker) | 36 |
+| `modules/camera_map` (Jest) | 187 |
+| `modules/camera_db` (pytest, real PostGIS in Docker) | 37 |
 | `rtod` (Jest, incl. 7 new for `CameraMap`) | 81 |
+
+`mapLibreBox.js` - the module every memory bug lived in - had **zero** tests
+before; `src/__tests__/mapLibreBox.test.js` now covers it against a fake
+maplibre-gl (24 cases). The hand-written style is checked by MapLibre's own
+`validateStyleMin`, and its source-layer/field assumptions were verified by
+decoding real `.pbf` tiles from this server rather than assumed.
 
 Plus `tsc --noEmit` and `next build` clean in rtod, ruff clean here, and
 both Ansible playbooks syntax-checked.
@@ -89,6 +98,103 @@ no console errors; on od.totalgood.org the tab order is
 map.totalgood.org.
 
 ---
+
+## Memory feature repair (2026-08-25)
+
+Four defects, each independently enough to make the feature look absent:
+
+**Theme colors were read off the wrong element.** `_themeColor()` called
+`getComputedStyle(document.documentElement)`, but `maplibre-box.css`
+declares `--accent-saved` and friends on `.maplibre-box` - deliberately, so
+a host page's palette stays untouched. Every lookup returned `''`, so the
+target SVG was built with `fill=""` / `stroke=""`, which renders as the
+black default. The pink reticle and the pink memory pins were being drawn -
+in black. Now read off `this.container`, with a `THEME_FALLBACKS` table so a
+missing stylesheet still yields a color rather than an empty string.
+
+**The whole memory feature hung off the camera fetch's success path.**
+`_installLayers()` was only reachable from `_refreshCameras()`, which
+`return`s early on any error - so a camera_db hiccup, a cold container or a
+viewport with no cameras took the memory source, the target icon and
+`loadMemories()` down with it. Layers are now installed on `load`
+regardless, and `_refreshCameras()` only pushes data into a source that
+already exists. Icon decoding is `allSettled`, so one bad icon no longer
+removes the other's layer.
+
+**Tags arrived as JSON strings and nothing parsed them.** MapLibre flattens
+object-valued feature properties, so `tags` read off a *clicked* memory pin
+is a string, not an object. `memorySlotFromTags` iterated its keys and found
+none, so every memory popup said "Memory ?". `parseTags()` now normalizes
+both shapes.
+
+**The target button was grey until something was already saved**, which made
+"the pink target button" invisible right up until you found it by accident.
+It is now pink in both states; saved-ness is carried by the fill instead
+(hollow = nothing saved here, filled = this center is a memory).
+
+Also: slots are now numbered **1-10 rather than 0-9** (`memory` + `memory1`
+for the first save), in both `memory.js` and `camera_db/schemas.py` - the
+number is user-facing. Nothing writes a `memory0` tag any more, but
+`memorySlotFromTags` still reads one, so a cookie predating the renumbering
+keeps labelling its pin "0" instead of "?" and doesn't get slot 1 handed to
+it twice; `text-halo-width` on the slot label had no
+`text-halo-color`, which is silently no halo at all; and the ownership
+cookie set `Secure` unconditionally, so it was dropped outright when testing
+over plain http.
+
+## Base style: the missing map detail
+
+The style was seven layers - background, landcover, park, water, building,
+one flat road line, and place labels. Streets, in particular, had no names
+on them: street names live in the `transportation_name` source-layer, which
+is *separate* from the `transportation` geometry, so drawing roads never
+drew their labels.
+
+It is now 21 layers: a road hierarchy (motorway / major / minor / path, each
+a white fill over a grey casing), rail, waterways, landuse, class-colored
+landcover, admin-level-weighted boundaries, and four label layers - street
+names drawn along the line (falling through to the route number), water
+names, POI names, and place names sized by `class`.
+
+Decoding real tiles from this server settled two things that would otherwise
+have been guesses: the English name field is `name_en`, **not** `name:en`
+(which exists only on `place`), and `transportation_name` carries unnamed
+ref-only junction rows that are now filtered out of the label budget.
+
+## Cleanup pass over the repair
+
+A quality pass after the fixes above, which mostly removed code:
+
+- **`cookies.js`.** The view cookie had been written as a second copy of
+  `memory.js`'s cookie machinery - same jar regex, same `path=/; SameSite=Lax`
+  attributes, same conditional `Secure`, four separate comments claiming the
+  two stayed "in step". The `Secure`-over-http bug had to be fixed in both.
+  The jar and the attribute policy now live in one module; `memory.js` and
+  `mapView.js` keep only a name and a payload codec, which is all that ever
+  differed. `globalScope.test.js` caught the extraction's one real hazard
+  immediately - both modules had named their lazy dep lookup `cookies()`,
+  which under plain `<script>` tags is a redeclaration that kills the second
+  file.
+- **`compact` is a preset table**, not five parallel `!compact` expressions.
+- **Options passed as `undefined` are dropped before the merge.** The React
+  wrapper spells out `view` whether or not it got the prop, so `view:
+  undefined` was overwriting `DEFAULT_VIEW` with `undefined` - a crash in
+  `parseMapViewFromQuery` for any React embed that omitted the prop. The
+  wrapper also gained a `persistViewInCookie` prop; it previously had no way
+  to turn that off.
+- **`_live()` instead of `getStyle()`** as the "was this map removed"
+  check. `getStyle()` serializes every layer and source to a fresh object;
+  it ran on every pan, and this diff had just tripled what it copies.
+- **The memories fetch no longer waits behind two SVG decodes**, and each
+  icon installs its own layers independently - the `allSettled` tuple and
+  its placeholder promise are gone.
+- **The palette has one fewer copy** (`memoryLayer`'s unreachable colour
+  defaults), and the copy that cannot be removed - `THEME_FALLBACKS` vs the
+  CSS, across a boundary with no shared-constant mechanism - is now asserted
+  equal by a test that reads the stylesheet off disk.
+- **`_themeCache` deleted.** It cached a value that is only read at install
+  time, and cached the failure case forever; the component samples colours
+  once by design, which the comment now says outright.
 
 ## Notable fixes made along the way
 
@@ -171,7 +277,7 @@ a small pink target icon as the associated image. No new table.
       behind `Depends(_require_auth)`, so a service account/credential is
       needed either way
 - [ ] Map memory fields onto `images` columns + tags (`memory`,
-      `memory{0-9}`, zoom) and decide whether `sha256`/`file_path`/
+      `memory{1-10}`, zoom) and decide whether `sha256`/`file_path`/
       dimensions point at the shared icon or a per-memory copy
 - [ ] Reconcile ownership: camera_db's model is cookie-only and
       deliberately has no server-side user; rtod has real `admin_users`
@@ -193,7 +299,11 @@ a small pink target icon as the associated image. No new table.
       client reparses with `Number()` and scans ten keys. Keep the tags as
       markers (they were a stated requirement) but move the values to
       `zoom DOUBLE PRECISION` / `memory_slot SMALLINT` columns.
-- [ ] **ES modules.** Nine `<script>` tags, nine hand-written UMD footers,
+- [ ] **The style is still hand-written.** 21 layers is enough detail for
+      this map but well short of a cartographic style; if it grows much
+      further, pulling a style from `openfreemap-styles` and repointing its
+      `sources` is the cheaper path than maintaining `baseStyle.js`.
+- [ ] **ES modules.** Thirteen `<script>` tags, thirteen hand-written UMD footers,
       and a runtime module-presence guard are three symptoms of one missing
       layer. `<script type="module">` deletes all three; cost is Jest needing
       `--experimental-vm-modules` or babel.

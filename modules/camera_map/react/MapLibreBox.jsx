@@ -22,7 +22,7 @@ const MAPLIBRE_VERSION = '5';
 // Load order matters: popups.js resolves its deps from window, and
 // mapLibreBox.js expects every other module already installed.
 const MODULES = [
-  'tooltip', 'memory', 'popups', 'api', 'baseStyle', 'cameraIcon',
+  'cookies', 'tooltip', 'memory', 'popups', 'api', 'baseStyle', 'cameraIcon',
   'pinStyle', 'targetIcon', 'mapView', 'navCluster', 'shortcuts', 'mapLibreBox',
 ];
 
@@ -68,6 +68,7 @@ export default function MapLibreBox({
   navCluster,
   readViewFromUrl,
   syncViewToUrl,
+  persistViewInCookie,
   className,
   style,
   onReady,
@@ -104,6 +105,7 @@ export default function MapLibreBox({
           // unless the host explicitly opts in.
           readViewFromUrl: readViewFromUrl ?? false,
           syncViewToUrl: syncViewToUrl ?? false,
+          persistViewInCookie,
         });
         boxRef.current = box;
         onReadyRef.current?.(box);

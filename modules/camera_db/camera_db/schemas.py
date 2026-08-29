@@ -5,7 +5,12 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 
 
-MAX_MEMORY_SLOT = 9
+# Slots are numbered from 1, not 0: the number is user-facing (it is drawn
+# beside the pin on the map and named in the toast), and "memory1" is what a
+# person expects their first saved location to be called. Kept in step with
+# camera_map/src/memory.js's FIRST_MEMORY_SLOT/LAST_MEMORY_SLOT.
+MIN_MEMORY_SLOT = 1
+MAX_MEMORY_SLOT = 10
 
 # Tag keys marking a pin as a saved map location ("memory") rather than a
 # camera. Memory pins live in the same table as cameras but are only ever
@@ -47,16 +52,16 @@ class MemoryCreate(BaseModel):
     """A map location the user asked the browser to remember: a center plus
     the zoom to restore it at.
 
-    `slot` is the 0-9 index the browser assigned it. Slots are deliberately
+    `slot` is the 1-10 index the browser assigned it. Slots are deliberately
     NOT unique in the database - many users independently save their own
-    "memory0" - because which memories belong to whom is tracked only by the
+    "memory1" - because which memories belong to whom is tracked only by the
     id list in that browser's cookie, never server-side.
     """
 
     lng: float = Field(..., ge=-180, le=180)
     lat: float = Field(..., ge=-90, le=90)
     zoom: float = Field(..., ge=0, le=24)
-    slot: int = Field(..., ge=0, le=MAX_MEMORY_SLOT)
+    slot: int = Field(..., ge=MIN_MEMORY_SLOT, le=MAX_MEMORY_SLOT)
     notes: str | None = None
 
     def to_pin(self) -> PinCreate:
