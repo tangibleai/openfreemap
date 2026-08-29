@@ -13,6 +13,26 @@
 // Options
 //   container      element or element id (required)
 //   apiBase        camera_db base URL; defaults from window.location
+//   tileHost       domain serving the vector tiles this map draws (its own
+//                  /planet + /fonts). Defaults to window.location.hostname
+//                  UNLESS that hostname is literally 'localhost', in which
+//                  case it falls back to the public tiles.openfreemap.org
+//                  instance - i.e. absent this option, the component
+//                  assumes the page IT IS EMBEDDED ON is itself a
+//                  self-hosted OpenFreeMap tile server. That's correct for
+//                  index.html and the homepage embed (both served BY
+//                  map.totalgood.org), and wrong for any third-party page
+//                  embedding this component elsewhere: the style silently
+//                  points at `https://<that page's own domain>/planet`,
+//                  every tile 404s, and the map renders fully transparent
+//                  with nothing thrown and nothing logged - a real
+//                  production bug once shipped this way. A THIRD-PARTY
+//                  EMBEDDER MUST PASS THIS EXPLICITLY (e.g. `tileHost:
+//                  'map.totalgood.org'`). react/MapLibreBox.jsx's own
+//                  default (derived from its `srcBase` prop) already
+//                  covers this for React consumers of that wrapper; a page
+//                  loading this class directly via plain <script> tags
+//                  gets no such guard and must set tileHost itself.
 //   view           { center: [lng, lat], zoom } starting view
 //   readViewFromUrl  honor ?lng=&lat=&zoom= on load          (default true)
 //   syncViewToUrl    rewrite the address bar while panning   (default true)

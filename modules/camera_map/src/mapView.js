@@ -49,16 +49,12 @@ function buildMapViewUrl(baseUrl, view) {
 // center/zoom (not a saved memory - see memory.js's MEMORY_COOKIE for that,
 // a list of memory-pin ids) so a visitor returning to the bare base URL
 // (no ?lng=&lat=&zoom=) picks up roughly where they left off instead of
-// resetting to the map's hardcoded default view every time. Lives here
-// rather than in memory.js since it's about the *view*, not a saved place;
-// the jar and the attribute policy are shared, in cookies.js.
+// resetting to the map's hardcoded default view every time. Same
+// name/shape conventions as memory.js's own cookie helpers (max-age one
+// year, SameSite=Lax, conditional Secure), kept in this file rather than
+// memory.js since it's about the *view*, not a saved place.
 const VIEW_COOKIE = 'ofm_camera_view'
-
-// Same lazy dep lookup the other modules use - see popups.js for why.
-function viewCookies() {
-  const cjs = typeof module === 'object' && module.exports
-  return cjs ? require('./cookies') : window.CameraCookies
-}
+const VIEW_COOKIE_MAX_AGE = 31536000 // one year
 
 // Payload is a plain "lng,lat,zoom" triple (not JSON - a shorter encoding is
 // enough for three numbers and easy to eyeball in devtools). Malformed or
@@ -73,13 +69,22 @@ function parseViewCookie(raw) {
   return { center: [lng, lat], zoom }
 }
 
-function readViewCookie(cookieString = '') {
-  return parseViewCookie(viewCookies().readCookie(cookieString, VIEW_COOKIE))
+function serializeViewCookie({ lng, lat, zoom }) {
+  return encodeURIComponent(`${round(lng, 5)},${round(lat, 5)},${round(zoom, 2)}`)
 }
 
-function viewCookieAssignment({ lng, lat, zoom }, options) {
-  const payload = encodeURIComponent(`${round(lng, 5)},${round(lat, 5)},${round(zoom, 2)}`)
-  return viewCookies().cookieAssignment(VIEW_COOKIE, payload, options)
+function readViewCookie(cookieString = '') {
+  const match = cookieString.match(new RegExp(`(?:^|; )${VIEW_COOKIE}=([^;]*)`))
+  return parseViewCookie(match ? match[1] : null)
+}
+
+// Same Secure-is-conditional reasoning as memory.js's memoryCookieAssignment
+// - a Secure cookie is silently dropped over plain http, which would make
+// the last-viewed view appear to save and then vanish on reload when
+// testing against a dev VM by IP.
+function viewCookieAssignment({ lng, lat, zoom }, { secure = true } = {}) {
+  const base = `${VIEW_COOKIE}=${serializeViewCookie({ lng, lat, zoom })}; max-age=${VIEW_COOKIE_MAX_AGE}; path=/; SameSite=Lax`
+  return secure ? `${base}; Secure` : base
 }
 
 const CameraMapView = {

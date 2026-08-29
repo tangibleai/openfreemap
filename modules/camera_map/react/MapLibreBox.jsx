@@ -22,7 +22,6 @@ const MAPLIBRE_VERSION = '5'
 // Load order matters: popups.js resolves its deps from window, and
 // mapLibreBox.js expects every other module already installed.
 const MODULES = [
-  'cookies',
   'tooltip',
   'memory',
   'popups',

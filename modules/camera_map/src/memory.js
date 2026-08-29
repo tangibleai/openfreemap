@@ -25,13 +25,7 @@ const LAST_MEMORY_SLOT = FIRST_MEMORY_SLOT + MAX_MEMORY_SLOTS - 1
 const LEGACY_MEMORY_SLOT = 0
 const MEMORY_SOURCE = 'memory'
 const MEMORY_COOKIE = 'ofm_camera_memories'
-
-// Same lazy dep lookup the other modules use - see popups.js for why it is
-// resolved inside the functions rather than destructured at module scope.
-function memoryCookies() {
-  const cjs = typeof module === 'object' && module.exports
-  return cjs ? require('./cookies') : window.CameraCookies
-}
+const COOKIE_MAX_AGE = 31536000 // one year
 
 function memorySlotTag(slot) {
   return `memory${slot}`
@@ -94,11 +88,17 @@ function serializeMemoryCookie(ids) {
 }
 
 function readMemoryCookie(cookieString = '') {
-  return parseMemoryCookie(memoryCookies().readCookie(cookieString, MEMORY_COOKIE))
+  const match = cookieString.match(new RegExp(`(?:^|; )${MEMORY_COOKIE}=([^;]*)`))
+  return parseMemoryCookie(match ? match[1] : null)
 }
 
-function memoryCookieAssignment(ids, options) {
-  return memoryCookies().cookieAssignment(MEMORY_COOKIE, serializeMemoryCookie(ids), options)
+// `Secure` is conditional because a Secure cookie is silently DROPPED over
+// plain http - which would make memories appear to save and then vanish on
+// reload when testing against a dev VM by IP. Production is https, so the
+// flag is on there; the caller passes its own protocol.
+function memoryCookieAssignment(ids, { secure = true } = {}) {
+  const base = `${MEMORY_COOKIE}=${serializeMemoryCookie(ids)}; max-age=${COOKIE_MAX_AGE}; path=/; SameSite=Lax`
+  return secure ? `${base}; Secure` : base
 }
 
 // Two map centers count as "the same place" when they agree to ~1e-5 deg

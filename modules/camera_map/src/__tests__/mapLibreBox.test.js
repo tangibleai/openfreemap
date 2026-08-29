@@ -528,3 +528,39 @@ describe('lifecycle', () => {
     expect(container.classList.contains('maplibre-box')).toBe(false)
   })
 })
+
+// _createMap()'s style-selection branches: this is the logic a production
+// bug once shipped through. A consumer that doesn't pass `tileHost` and
+// isn't embedded on literal 'localhost' gets a style pointing at ITS OWN
+// domain's /planet - which 404s on every tile, with nothing thrown and
+// nothing logged, if that domain isn't itself a self-hosted OpenFreeMap
+// instance. See the `tileHost` entry in this file's own Options doc block.
+describe('tile style selection', () => {
+  const Base = window.CameraBaseStyle
+
+  // jsdom's default test origin is http://localhost/, so the "no tileHost,
+  // embedded on localhost" branch is covered with no location override.
+  test('with no tileHost, on localhost, falls back to the public instance', async () => {
+    expect(window.location.hostname).toBe('localhost')
+    const box = await mount()
+    expect(box.map.options.style).toBe(Base.PUBLIC_STYLE_URL)
+  })
+
+  test('an explicit tileHost wins even on localhost', async () => {
+    const box = await mount({ tileHost: 'map.totalgood.org' })
+    expect(box.map.options.style).toEqual(Base.selfHostedStyle('map.totalgood.org'))
+  })
+
+  // The non-localhost-domain case (the actual regression: embedded on a
+  // domain that is NOT itself a tile server, given no tileHost) needs a
+  // real cross-origin jsdom environment - window.location's setter won't
+  // accept a plain object, and its own property isn't configurable - so
+  // that case lives in its own file, mapLibreBox.tileHost.test.js, which
+  // sets the jsdom test origin via @jest-environment-options.
+
+  test('an explicit style option wins over tileHost and the domain guess', async () => {
+    const style = { version: 8, sources: {}, layers: [] }
+    const box = await mount({ tileHost: 'map.totalgood.org', style })
+    expect(box.map.options.style).toBe(style)
+  })
+})

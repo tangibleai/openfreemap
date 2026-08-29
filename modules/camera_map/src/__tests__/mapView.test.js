@@ -84,9 +84,9 @@ describe('buildMapViewUrl', () => {
 // "Last viewed location" persistence - distinct from a saved memory (see
 // memory.js's own MEMORY_COOKIE), this is just the map's own last center/
 // zoom, so a visitor returning to the bare base URL picks up roughly where
-// they left off. Only the cookie's name and its payload codec are this
-// module's own; the jar and the attributes come from cookies.js, and are
-// asserted once in cookies.test.js rather than again per cookie here.
+// they left off. Same cookie shape/lifetime conventions as memory.js's own
+// cookie helpers - see that file's own tests for the parallel coverage this
+// mirrors.
 const cookieValue = (assignment) => assignment.split(';')[0].split('=')[1]
 
 describe('viewCookieAssignment / readViewCookie', () => {
@@ -119,12 +119,22 @@ describe('viewCookieAssignment / readViewCookie', () => {
     expect(readViewCookie(`${VIEW_COOKIE}=200,-95,99`)).toBeNull()
   })
 
-  // The attribute policy itself is cookies.test.js's; all this needs to know
-  // is that the view cookie goes through it and passes its options along.
-  test('writes under its own name, through the shared cookie policy', () => {
-    const view = { lng: -117.08684, lat: 32.75364, zoom: 12.05 }
-    expect(viewCookieAssignment(view).startsWith(`${VIEW_COOKIE}=`)).toBe(true)
-    expect(viewCookieAssignment(view)).toContain('Secure')
-    expect(viewCookieAssignment(view, { secure: false })).not.toContain('Secure')
+  test('the cookie assignment is scoped and reasonably long-lived', () => {
+    const assignment = viewCookieAssignment({ lng: -117.08684, lat: 32.75364, zoom: 12.05 })
+    expect(assignment).toContain('path=/')
+    expect(assignment).toContain('SameSite=Lax')
+    expect(assignment).toMatch(/max-age=\d+/)
+    expect(assignment).toContain('Secure')
+  })
+
+  // A Secure cookie is dropped outright over plain http, which would make
+  // the saved view look like it saved and then vanished on reload against
+  // a dev VM - same reasoning as memory.js's own conditional Secure flag.
+  test('omits Secure when the page is not https', () => {
+    const assignment = viewCookieAssignment(
+      { lng: -117.08684, lat: 32.75364, zoom: 12.05 },
+      { secure: false }
+    )
+    expect(assignment).not.toContain('Secure')
   })
 })
