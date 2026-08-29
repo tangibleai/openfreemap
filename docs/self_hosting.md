@@ -126,7 +126,7 @@ It's recommended to use tmux or similar, as it can take days to complete.
 
 **`certbot ... Connection reset by peer` during `http-host-static`/`http-host-autoupdate`**
 
-If your domain has an AAAA (IPv6) DNS record, Let's Encrypt will try validating over IPv6 first and 
+If your domain has an AAAA (IPv6) DNS record, Let's Encrypt will try validating over IPv6 first and
 some VPS providers (including the recommended Contabo) assign an IPv6 address that isn't fully routed to your VM,
 preventing letsencrypt servers reaching port 80 on your AAAA (IPv6) address.
 Removing AAAA record on your name server or registrar, re-run `init-server.py`, to force IPv4 routing to your VM.

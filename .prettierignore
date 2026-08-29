@@ -1,0 +1,9 @@
+# prettier has no default ignore beyond node_modules, and lint.sh globs
+# "**/*.md" - which otherwise rewrites markdown shipped inside the Python
+# virtualenv and pytest's cache. Kept in step with biome.jsonc's own
+# `files.includes` exclusions.
+.venv/
+venv/
+**/.pytest_cache/
+dist/
+.astro/

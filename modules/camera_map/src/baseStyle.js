@@ -13,19 +13,19 @@
 // water_name. Tiles stop at z14 and are overzoomed above that, which is why
 // the minzooms below never exceed 14.
 
-const PUBLIC_STYLE_URL = 'https://tiles.openfreemap.org/styles/positron';
+const PUBLIC_STYLE_URL = 'https://tiles.openfreemap.org/styles/positron'
 
 // Font stacks the /fonts endpoint actually serves. "Noto Sans Medium" is
 // NOT among them (404), so labels that want emphasis use Bold.
-const STYLE_FONT = ['Noto Sans Regular'];
-const STYLE_FONT_BOLD = ['Noto Sans Bold'];
+const STYLE_FONT = ['Noto Sans Regular']
+const STYLE_FONT_BOLD = ['Noto Sans Bold']
 
 // The tiles carry a `name` plus a normalized `name_en` (OpenMapTiles fills
 // that with name:en where it exists and the local name otherwise), so this is
 // the whole of "label in English, fall back to local". Verified against a
 // real tile - `name:en` is present on `place` but NOT on most other layers,
 // which is why it is not what we read.
-const LABEL_NAME = ['coalesce', ['get', 'name_en'], ['get', 'name']];
+const LABEL_NAME = ['coalesce', ['get', 'name_en'], ['get', 'name']]
 
 const STYLE_COLORS = {
   background: '#f4f6f8',
@@ -55,20 +55,20 @@ const STYLE_COLORS = {
   // deliberately a separate constant: basemap cartography and component
   // chrome are independent palettes that happen to agree here.
   halo: '#f8fafb',
-};
+}
 
 // Road classes grouped by how wide they should be drawn. `transportation`
 // carries every class in one layer, so each road layer is one filter over it.
-const MOTORWAY_CLASSES = ['motorway', 'trunk'];
-const MAJOR_CLASSES = ['primary', 'secondary'];
-const MINOR_CLASSES = ['tertiary', 'minor', 'service', 'busway', 'bus_guideway'];
-const PATH_CLASSES = ['path', 'track'];
+const MOTORWAY_CLASSES = ['motorway', 'trunk']
+const MAJOR_CLASSES = ['primary', 'secondary']
+const MINOR_CLASSES = ['tertiary', 'minor', 'service', 'busway', 'bus_guideway']
+const PATH_CLASSES = ['path', 'track']
 
-const roadClassFilter = (classes) => ['match', ['get', 'class'], classes, true, false];
+const roadClassFilter = (classes) => ['match', ['get', 'class'], classes, true, false]
 
 // Line width as an exponential ramp: doubling roughly every two zoom levels
 // keeps a street the same apparent thickness as the map scales.
-const lineWidthRamp = (stops) => ['interpolate', ['exponential', 1.4], ['zoom'], ...stops.flat()];
+const lineWidthRamp = (stops) => ['interpolate', ['exponential', 1.4], ['zoom'], ...stops.flat()]
 
 function roadLayerPair(id, { filter, minzoom, casing, fill, widths }) {
   return [
@@ -95,7 +95,7 @@ function roadLayerPair(id, { filter, minzoom, casing, fill, widths }) {
       layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: { 'line-color': fill, 'line-width': lineWidthRamp(widths) },
     },
-  ];
+  ]
 }
 
 function selfHostedStyle(domain) {
@@ -110,44 +110,74 @@ function selfHostedStyle(domain) {
     // top so nothing ever paints over a name.
     layers: [
       {
-        id: 'background', type: 'background',
+        id: 'background',
+        type: 'background',
         paint: { 'background-color': STYLE_COLORS.background },
       },
       {
-        id: 'landcover', type: 'fill', source: 'ofm', 'source-layer': 'landcover',
+        id: 'landcover',
+        type: 'fill',
+        source: 'ofm',
+        'source-layer': 'landcover',
         paint: {
           // `class` is grass / wood / farmland / sand / ice / wetland.
           'fill-color': [
-            'match', ['get', 'class'],
-            ['wood', 'forest'], STYLE_COLORS.wood,
-            ['sand', 'rock'], STYLE_COLORS.sand,
-            ['ice', 'glacier'], STYLE_COLORS.ice,
+            'match',
+            ['get', 'class'],
+            ['wood', 'forest'],
+            STYLE_COLORS.wood,
+            ['sand', 'rock'],
+            STYLE_COLORS.sand,
+            ['ice', 'glacier'],
+            STYLE_COLORS.ice,
             STYLE_COLORS.landcover,
           ],
           'fill-opacity': 0.6,
         },
       },
       {
-        id: 'landuse', type: 'fill', source: 'ofm', 'source-layer': 'landuse', minzoom: 9,
+        id: 'landuse',
+        type: 'fill',
+        source: 'ofm',
+        'source-layer': 'landuse',
+        minzoom: 9,
         paint: { 'fill-color': STYLE_COLORS.landuse, 'fill-opacity': 0.7 },
       },
       {
-        id: 'park', type: 'fill', source: 'ofm', 'source-layer': 'park',
+        id: 'park',
+        type: 'fill',
+        source: 'ofm',
+        'source-layer': 'park',
         paint: { 'fill-color': STYLE_COLORS.park, 'fill-opacity': 0.6 },
       },
       {
-        id: 'water', type: 'fill', source: 'ofm', 'source-layer': 'water',
+        id: 'water',
+        type: 'fill',
+        source: 'ofm',
+        'source-layer': 'water',
         paint: { 'fill-color': STYLE_COLORS.water },
       },
       {
-        id: 'waterway', type: 'line', source: 'ofm', 'source-layer': 'waterway', minzoom: 9,
+        id: 'waterway',
+        type: 'line',
+        source: 'ofm',
+        'source-layer': 'waterway',
+        minzoom: 9,
         paint: {
           'line-color': STYLE_COLORS.waterway,
-          'line-width': lineWidthRamp([[9, 0.6], [14, 1.8], [18, 3]]),
+          'line-width': lineWidthRamp([
+            [9, 0.6],
+            [14, 1.8],
+            [18, 3],
+          ]),
         },
       },
       {
-        id: 'building', type: 'fill', source: 'ofm', 'source-layer': 'building', minzoom: 13,
+        id: 'building',
+        type: 'fill',
+        source: 'ofm',
+        'source-layer': 'building',
+        minzoom: 13,
         paint: {
           'fill-color': STYLE_COLORS.building,
           'fill-outline-color': STYLE_COLORS.buildingOutline,
@@ -157,11 +187,18 @@ function selfHostedStyle(domain) {
       // Rail sits under the roads: a level crossing should read as the road
       // continuing over the track.
       {
-        id: 'rail', type: 'line', source: 'ofm', 'source-layer': 'transportation', minzoom: 11,
+        id: 'rail',
+        type: 'line',
+        source: 'ofm',
+        'source-layer': 'transportation',
+        minzoom: 11,
         filter: roadClassFilter(['rail', 'transit']),
         paint: {
           'line-color': STYLE_COLORS.rail,
-          'line-width': lineWidthRamp([[11, 0.6], [16, 1.6]]),
+          'line-width': lineWidthRamp([
+            [11, 0.6],
+            [16, 1.6],
+          ]),
           'line-dasharray': [3, 2],
         },
       },
@@ -171,35 +208,56 @@ function selfHostedStyle(domain) {
         minzoom: 14,
         casing: STYLE_COLORS.roadCasing,
         fill: STYLE_COLORS.roadMinorFill,
-        widths: [[14, 0.4], [18, 1.6]],
+        widths: [
+          [14, 0.4],
+          [18, 1.6],
+        ],
       }),
       ...roadLayerPair('road-minor', {
         filter: roadClassFilter(MINOR_CLASSES),
         minzoom: 12,
         casing: STYLE_COLORS.roadCasing,
         fill: STYLE_COLORS.roadMinorFill,
-        widths: [[12, 0.5], [14, 1.4], [16, 4], [18, 12]],
+        widths: [
+          [12, 0.5],
+          [14, 1.4],
+          [16, 4],
+          [18, 12],
+        ],
       }),
       ...roadLayerPair('road-major', {
         filter: roadClassFilter(MAJOR_CLASSES),
         minzoom: 8,
         casing: STYLE_COLORS.roadCasing,
         fill: STYLE_COLORS.roadFill,
-        widths: [[8, 0.6], [12, 1.6], [16, 6], [18, 16]],
+        widths: [
+          [8, 0.6],
+          [12, 1.6],
+          [16, 6],
+          [18, 16],
+        ],
       }),
       ...roadLayerPair('road-motorway', {
         filter: roadClassFilter(MOTORWAY_CLASSES),
         minzoom: 5,
         casing: STYLE_COLORS.motorwayCasing,
         fill: STYLE_COLORS.motorwayFill,
-        widths: [[5, 0.6], [10, 2], [16, 8], [18, 20]],
+        widths: [
+          [5, 0.6],
+          [10, 2],
+          [16, 8],
+          [18, 20],
+        ],
       }),
 
       // Only down to municipal level, and thinner the more local it is -
       // drawing every admin_level at one width turned dense areas into a
       // purple mesh.
       {
-        id: 'boundary', type: 'line', source: 'ofm', 'source-layer': 'boundary',
+        id: 'boundary',
+        type: 'line',
+        source: 'ofm',
+        'source-layer': 'boundary',
         filter: ['<=', ['get', 'admin_level'], 8],
         paint: {
           'line-color': STYLE_COLORS.boundary,
@@ -297,10 +355,15 @@ function selfHostedStyle(domain) {
           // Bigger for a city than for a neighbourhood, and bigger as you
           // zoom in - a flat 12px made every place look equally important.
           'text-size': [
-            'interpolate', ['linear'], ['zoom'],
-            4, ['match', ['get', 'class'], ['country'], 12, ['state'], 10, 9],
-            10, ['match', ['get', 'class'], ['city'], 16, ['town'], 13, 11],
-            16, ['match', ['get', 'class'], ['city'], 20, ['town'], 16, 13],
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            4,
+            ['match', ['get', 'class'], ['country'], 12, ['state'], 10, 9],
+            10,
+            ['match', ['get', 'class'], ['city'], 16, ['town'], 13, 11],
+            16,
+            ['match', ['get', 'class'], ['city'], 20, ['town'], 16, 13],
           ],
         },
         paint: {
@@ -310,7 +373,7 @@ function selfHostedStyle(domain) {
         },
       },
     ],
-  };
+  }
 }
 
 // Options passed to `new maplibregl.Map(...)` controlling how the map
@@ -333,14 +396,14 @@ const MAP_INTERACTION_OPTIONS = {
   // (and two-finger drag on touch), which is what website/public/scripts/
   // map.js already does for the same reason.
   cooperativeGestures: true,
-};
+}
 
-const CameraBaseStyle = { PUBLIC_STYLE_URL, selfHostedStyle, MAP_INTERACTION_OPTIONS };
+const CameraBaseStyle = { PUBLIC_STYLE_URL, selfHostedStyle, MAP_INTERACTION_OPTIONS }
 
 /* eslint-disable no-undef */
 if (typeof module === 'object' && module.exports) {
-  module.exports = CameraBaseStyle;
+  module.exports = CameraBaseStyle
 }
 if (typeof window !== 'undefined') {
-  window.CameraBaseStyle = CameraBaseStyle;
+  window.CameraBaseStyle = CameraBaseStyle
 }

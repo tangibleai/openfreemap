@@ -23,7 +23,7 @@ async function sendTelegramMessage(message, botToken, chatId) {
 }
 
 export default {
-  async fetch(request, env, ctx) {
+  async fetch(request, env, _ctx) {
     const url = new URL(request.url)
     const userIP = request.headers.get('CF-Connecting-IP')
 

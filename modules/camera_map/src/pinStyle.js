@@ -17,7 +17,7 @@ function cameraClusterLayer(sourceId) {
       'circle-color': ['step', ['get', 'point_count'], '#51bbd6', 25, '#f1f075', 100, '#f28cb1'],
       'circle-radius': ['step', ['get', 'point_count'], 16, 25, 24, 100, 32],
     },
-  };
+  }
 }
 
 function cameraClusterCountLayer(sourceId) {
@@ -31,18 +31,18 @@ function cameraClusterCountLayer(sourceId) {
       'text-font': ['Noto Sans Regular'],
       'text-size': 12,
     },
-  };
+  }
 }
 
 const CameraPinStyle = {
   cameraClusterLayer,
   cameraClusterCountLayer,
-};
+}
 
 /* eslint-disable no-undef */
 if (typeof module === 'object' && module.exports) {
-  module.exports = CameraPinStyle;
+  module.exports = CameraPinStyle
 }
 if (typeof window !== 'undefined') {
-  window.CameraPinStyle = CameraPinStyle;
+  window.CameraPinStyle = CameraPinStyle
 }

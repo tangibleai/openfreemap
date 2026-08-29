@@ -13,38 +13,38 @@
 // alone deliberately: in Chrome and Firefox that means "bookmark all tabs",
 // a different intent that this page has no equivalent for.
 
-const SHORTCUT_KEY = 'd';
+const SHORTCUT_KEY = 'd'
 
 function isEditableTarget(target) {
-  if (!target) return false;
-  if (target.isContentEditable) return true;
-  const tag = String(target.tagName || '').toUpperCase();
-  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+  if (!target) return false
+  if (target.isContentEditable) return true
+  const tag = String(target.tagName || '').toUpperCase()
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT'
 }
 
 // ctrlKey OR metaKey covers the browser-dependent half of this: Windows and
 // Linux browsers bookmark on Ctrl+D, macOS on Cmd+D.
 function isMemoryShortcut(event) {
-  if (!event || event.repeat) return false;
-  if (!(event.ctrlKey || event.metaKey)) return false;
-  if (event.altKey || event.shiftKey) return false;
-  return String(event.key || '').toLowerCase() === SHORTCUT_KEY;
+  if (!event || event.repeat) return false
+  if (!(event.ctrlKey || event.metaKey)) return false
+  if (event.altKey || event.shiftKey) return false
+  return String(event.key || '').toLowerCase() === SHORTCUT_KEY
 }
 
 // The listener should act only when the shortcut matches AND the user isn't
 // typing - otherwise the key would be stolen from the note/label fields.
 function shouldHandleShortcut(event) {
-  return isMemoryShortcut(event) && !isEditableTarget(event.target);
+  return isMemoryShortcut(event) && !isEditableTarget(event.target)
 }
 
 // How to spell the shortcut for this platform when telling the user about it.
 function shortcutLabel(platform) {
-  return /mac|iphone|ipad|ipod/i.test(String(platform || '')) ? '⌘D' : 'Ctrl+D';
+  return /mac|iphone|ipad|ipod/i.test(String(platform || '')) ? '⌘D' : 'Ctrl+D'
 }
 
 // Hover text shown on both the map's center reticle and the target button.
 function bookmarkHint(platform) {
-  return `${shortcutLabel(platform)} to bookmark`;
+  return `${shortcutLabel(platform)} to bookmark`
 }
 
 const CameraShortcuts = {
@@ -54,12 +54,12 @@ const CameraShortcuts = {
   shouldHandleShortcut,
   shortcutLabel,
   bookmarkHint,
-};
+}
 
 /* eslint-disable no-undef */
 if (typeof module === 'object' && module.exports) {
-  module.exports = CameraShortcuts;
+  module.exports = CameraShortcuts
 }
 if (typeof window !== 'undefined') {
-  window.CameraShortcuts = CameraShortcuts;
+  window.CameraShortcuts = CameraShortcuts
 }

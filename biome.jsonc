@@ -23,6 +23,6 @@
   },
   "files": {
     "maxSize": 100000,
-    "includes": ["**", "!**/venv", "!**/dist", "!**/.astro"]
+    "includes": ["**", "!**/venv", "!**/.venv", "!**/dist", "!**/.astro", "!**/.pytest_cache"]
   }
 }

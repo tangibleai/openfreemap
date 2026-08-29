@@ -61,7 +61,7 @@ Or check the `test with:` curl lines printed at the end of the sync task's outpu
 
 `camera_map.yml` deploys the [`camera_db`](../modules/camera_db)
 Postgres+PostGIS/FastAPI backend (in Docker) and the
-[`camera_map`](../modules/camera_map) MapLibre frontend to the *same* host
+[`camera_map`](../modules/camera_map) MapLibre frontend to the _same_ host
 as `site.yml` - it targets the `ofm_http_host` group via the same
 `inventory.py`/`config/.env`, since map.totalgood.org already runs the
 http-host tile server from this repo. It deliberately doesn't touch

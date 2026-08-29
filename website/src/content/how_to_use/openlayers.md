@@ -18,12 +18,15 @@ Initialize it to a div like this:
 ```html
 <div id="map" style="width: 100%; height: 500px"></div>
 <script>
-  const openfreemap = new ol.layer.Group()
+  const openfreemap = new ol.layer.Group();
   const map = new ol.Map({
     layers: [openfreemap],
-    view: new ol.View({ center: ol.proj.fromLonLat([13.388, 52.517]), zoom: 9.5 }),
-    target: 'map',
-  })
-  olms.apply(openfreemap, 'https://tiles.openfreemap.org/styles/liberty')
+    view: new ol.View({
+      center: ol.proj.fromLonLat([13.388, 52.517]),
+      zoom: 9.5,
+    }),
+    target: "map",
+  });
+  olms.apply(openfreemap, "https://tiles.openfreemap.org/styles/liberty");
 </script>
 ```

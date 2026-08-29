@@ -1,6 +1,6 @@
 ---
-layout: '../layouts/Layout.astro'
-title: 'Terms of Service'
+layout: "../layouts/Layout.astro"
+title: "Terms of Service"
 ---
 
 # OpenFreeMap Terms of Service

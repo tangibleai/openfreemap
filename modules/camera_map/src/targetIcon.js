@@ -8,15 +8,15 @@
 // Colors are passed in rather than hardcoded so callers can pull them from
 // the page's theme custom properties and the three uses stay in sync.
 
-const TARGET_SIZE = 26;
+const TARGET_SIZE = 26
 
 // A translucent filled disc inside a thin opaque ring. `fill` gets the
 // transparency (the caller passes an rgba/alpha color); `ring` stays opaque
 // so the outline reads clearly against both light and dark map tiles.
 function targetSvg({ fill, ring, size = TARGET_SIZE, ringWidth = 1.5 }) {
-  const c = size / 2;
-  const outer = c - ringWidth; // keep the stroke inside the viewBox
-  const inner = outer * 0.55;
+  const c = size / 2
+  const outer = c - ringWidth // keep the stroke inside the viewBox
+  const inner = outer * 0.55
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" ` +
     `viewBox="0 0 ${size} ${size}">` +
@@ -24,11 +24,11 @@ function targetSvg({ fill, ring, size = TARGET_SIZE, ringWidth = 1.5 }) {
     `<circle cx="${c}" cy="${c}" r="${outer}" fill="none" stroke="${ring}" ` +
     `stroke-width="${ringWidth}"/>` +
     `</svg>`
-  );
+  )
 }
 
 function targetDataUri(options) {
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(targetSvg(options))}`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(targetSvg(options))}`
 }
 
 // MapLibre symbol layer drawing saved memories as targets instead of the
@@ -64,15 +64,15 @@ function memoryLayer(sourceId, imageId, { text, halo }) {
       'text-halo-color': halo,
       'text-halo-width': 1.5,
     },
-  };
+  }
 }
 
-const CameraTarget = { TARGET_SIZE, targetSvg, targetDataUri, memoryLayer };
+const CameraTarget = { TARGET_SIZE, targetSvg, targetDataUri, memoryLayer }
 
 /* eslint-disable no-undef */
 if (typeof module === 'object' && module.exports) {
-  module.exports = CameraTarget;
+  module.exports = CameraTarget
 }
 if (typeof window !== 'undefined') {
-  window.CameraTarget = CameraTarget;
+  window.CameraTarget = CameraTarget
 }

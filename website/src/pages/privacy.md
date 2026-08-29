@@ -1,6 +1,6 @@
 ---
-layout: '../layouts/Layout.astro'
-title: 'Privacy Policy'
+layout: "../layouts/Layout.astro"
+title: "Privacy Policy"
 ---
 
 # OpenFreeMap Privacy Policy

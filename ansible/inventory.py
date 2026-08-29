@@ -54,7 +54,9 @@ domain_direct = val('DOMAIN_DIRECT')
 ssh_host = val('SSH_HOST') or domain_direct
 
 if not ssh_host:
-    sys.exit('Set SSH_HOST or DOMAIN_DIRECT in config/.env so inventory.py knows what to connect to.')
+    sys.exit(
+        'Set SSH_HOST or DOMAIN_DIRECT in config/.env so inventory.py knows what to connect to.'
+    )
 
 hostvars = {
     'ansible_host': ssh_host,

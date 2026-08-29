@@ -1,6 +1,6 @@
 {
   "dependencies": {
-    "@biomejs/biome": "^1.9.2",
+    "@biomejs/biome": "^2.2.4",
     "prettier": "^3.2.4",
     "prettier-plugin-astro": "^0.14.0"
   },

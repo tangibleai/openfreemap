@@ -20,29 +20,29 @@ maplibre-gl's own `Map` — construct with a container plus options, tear down
 with `.remove()`:
 
 ```js
-new MapLibreBox({ container: 'map' });                 // full map
-new MapLibreBox({ container: el, compact: true });     // small embed
+new MapLibreBox({ container: "map" }); // full map
+new MapLibreBox({ container: el, compact: true }); // small embed
 ```
 
 `index.html` is now 55 lines (it was 833) — a single constructor call.
 Everything else lives in `src/`, and every module there is DOM- and
 MapLibre-free where it can be, so it is unit-testable without a browser:
 
-| Module | Responsibility |
-| --- | --- |
-| `mapLibreBox.js` | The component: map creation, layers, memories, drag, popups, lifecycle |
-| `cookies.js` | The cookie jar + this component's one cookie policy, shared by the two cookies below |
-| `api.js` | camera_db client; all endpoint knowledge, injectable `fetch` |
-| `baseStyle.js` | Self-hosted vector style + flat/north-up interaction options |
-| `cameraIcon.js` | Camera glyph (isosceles triangle) + its rotated symbol layer |
-| `targetIcon.js` | Concentric-circle reticle, used for the center marker, the toggle, and saved memories |
-| `memory.js` | Saved-location logic: cookie ownership, slots, tags, move, view/url |
-| `popups.js` | Popup markup for cameras and memories |
-| `tooltip.js` | Hover tooltip incl. compass heading formatting, HTML escaping |
-| `mapView.js` | `?lng=&lat=&zoom=` parse/build |
-| `navCluster.js` | Pan cross with the center target toggle |
-| `pinStyle.js` | Cluster layer specs |
-| `shortcuts.js` | Ctrl/⌘+D matching |
+| Module           | Responsibility                                                                        |
+| ---------------- | ------------------------------------------------------------------------------------- |
+| `mapLibreBox.js` | The component: map creation, layers, memories, drag, popups, lifecycle                |
+| `cookies.js`     | The cookie jar + this component's one cookie policy, shared by the two cookies below  |
+| `api.js`         | camera_db client; all endpoint knowledge, injectable `fetch`                          |
+| `baseStyle.js`   | Self-hosted vector style + flat/north-up interaction options                          |
+| `cameraIcon.js`  | Camera glyph (isosceles triangle) + its rotated symbol layer                          |
+| `targetIcon.js`  | Concentric-circle reticle, used for the center marker, the toggle, and saved memories |
+| `memory.js`      | Saved-location logic: cookie ownership, slots, tags, move, view/url                   |
+| `popups.js`      | Popup markup for cameras and memories                                                 |
+| `tooltip.js`     | Hover tooltip incl. compass heading formatting, HTML escaping                         |
+| `mapView.js`     | `?lng=&lat=&zoom=` parse/build                                                        |
+| `navCluster.js`  | Pan cross with the center target toggle                                               |
+| `pinStyle.js`    | Cluster layer specs                                                                   |
+| `shortcuts.js`   | Ctrl/⌘+D matching                                                                     |
 
 `package.json` exposes `.`, `./react`, and `./style.css`, with `maplibre-gl`
 and `react` as peer dependencies.
@@ -77,11 +77,11 @@ earlier one's `window.CameraX` if it genuinely ran after it.
 
 ## Verification
 
-| Suite | Count |
-| --- | --- |
-| `modules/camera_map` (Jest) | 187 |
-| `modules/camera_db` (pytest, real PostGIS in Docker) | 37 |
-| `rtod` (Jest, incl. 7 new for `CameraMap`) | 81 |
+| Suite                                                | Count |
+| ---------------------------------------------------- | ----- |
+| `modules/camera_map` (Jest)                          | 187   |
+| `modules/camera_db` (pytest, real PostGIS in Docker) | 37    |
+| `rtod` (Jest, incl. 7 new for `CameraMap`)           | 81    |
 
 `mapLibreBox.js` - the module every memory bug lived in - had **zero** tests
 before; `src/__tests__/mapLibreBox.test.js` now covers it against a fake
@@ -122,7 +122,7 @@ already exists. Icon decoding is `allSettled`, so one bad icon no longer
 removes the other's layer.
 
 **Tags arrived as JSON strings and nothing parsed them.** MapLibre flattens
-object-valued feature properties, so `tags` read off a *clicked* memory pin
+object-valued feature properties, so `tags` read off a _clicked_ memory pin
 is a string, not an object. `memorySlotFromTags` iterated its keys and found
 none, so every memory popup said "Memory ?". `parseTags()` now normalizes
 both shapes.
@@ -147,7 +147,7 @@ over plain http.
 The style was seven layers - background, landcover, park, water, building,
 one flat road line, and place labels. Streets, in particular, had no names
 on them: street names live in the `transportation_name` source-layer, which
-is *separate* from the `transportation` geometry, so drawing roads never
+is _separate_ from the `transportation` geometry, so drawing roads never
 drew their labels.
 
 It is now 21 layers: a road hierarchy (motorway / major / minor / path, each
@@ -178,7 +178,7 @@ A quality pass after the fixes above, which mostly removed code:
 - **`compact` is a preset table**, not five parallel `!compact` expressions.
 - **Options passed as `undefined` are dropped before the merge.** The React
   wrapper spells out `view` whether or not it got the prop, so `view:
-  undefined` was overwriting `DEFAULT_VIEW` with `undefined` - a crash in
+undefined` was overwriting `DEFAULT_VIEW` with `undefined` - a crash in
   `parseMapViewFromQuery` for any React embed that omitted the prop. The
   wrapper also gained a `persistViewInCookie` prop; it previously had no way
   to turn that off.
@@ -199,7 +199,7 @@ A quality pass after the fixes above, which mostly removed code:
 ## Notable fixes made along the way
 
 **Memory pins leaked to every user.** `search_pins` had no `source` filter,
-so the viewport query returned *everyone's* saved locations to *everyone*,
+so the viewport query returned _everyone's_ saved locations to _everyone_,
 rendered as cameras — defeating the cookie-ownership model, which only ever
 guarded the `by-ids` read path. Now excluded by default, with regression
 tests.
@@ -208,7 +208,7 @@ tests.
 nginx blocks lived in `modules/http_host/.../location_static.conf`, which
 `nginx.py` appends verbatim to every vhost on every host deployed from this
 repo — so any self-hoster syncing that module got a public `/cameras/api/`
-reverse-proxying whatever sat on *their* port 8000, punching through the
+reverse-proxying whatever sat on _their_ port 8000, punching through the
 `deny all` catch-all. Moved to a `/data/nginx/site_locations/*.conf`
 drop-in that `nginx.py` wildcard-includes (harmless when empty).
 
@@ -236,7 +236,7 @@ group_vars/all.yml` outranks inventory group vars, so every value
 `/home/cory/…`, `domain` → `od.proai.org`. Running it as-is would have
 rsynced the app into the wrong home directory and handed Caddy the wrong
 domain. Fixed at the right level with
-`rtod/ansible/playbooks/host_vars/contabo_rtod.yml`, which *does* outrank
+`rtod/ansible/playbooks/host_vars/contabo_rtod.yml`, which _does_ outrank
 playbook group_vars.
 
 Also: bulk seeding (one pipelined `executemany` instead of ~11k awaited
@@ -285,8 +285,8 @@ a small pink target icon as the associated image. No new table.
 ### 2. Known follow-ups in this repo
 
 - [ ] **Duplication with the homepage template.** `ansible/templates/
-      index.html.j2` still hand-rolls `readView`/`getCookie`/`setCookie`,
-      duplicating `mapView.js` with *weaker* validation (it accepts
+    index.html.j2` still hand-rolls `readView`/`getCookie`/`setCookie`,
+      duplicating `mapView.js` with _weaker_ validation (it accepts
       out-of-range lat/lng). The homepage also lost its cookie-based view
       persistence in the consolidation — URL params still work. Fixable with
       a Jinja `lookup('file', …)` inline of the module.
@@ -308,7 +308,7 @@ a small pink target icon as the associated image. No new table.
       layer. `<script type="module">` deletes all three; cost is Jest needing
       `--experimental-vm-modules` or babel.
 - [ ] **Viewport refetch is unconditional.** `refreshCameras()` refires on
-      every settled move; zooming *in* refetches a strict subset already
+      every settled move; zooming _in_ refetches a strict subset already
       held. Cache `lastBbox` + `lastFeatureCount` and skip when contained and
       uncapped.
 - [ ] **`loadMemories()` after every mutation.** Create/label/delete each

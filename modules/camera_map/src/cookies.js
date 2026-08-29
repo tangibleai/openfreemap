@@ -8,22 +8,22 @@
 // Written as two copies first, which is how the `Secure` bug below came to
 // need fixing in two places.
 
-const COOKIE_MAX_AGE = 31536000; // one year
+const COOKIE_MAX_AGE = 31536000 // one year
 
 // A cookie name is a token, but escape anyway: this builds a regex, and a
 // name is the kind of constant that gets edited without anyone thinking
 // about the regex it feeds.
 function escapeForRegExp(text) {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
 // The raw, still-encoded value of one cookie, or null when it isn't set.
 // Decoding is the caller's job, since only the caller knows the payload.
 function readCookie(cookieString, name) {
   const match = String(cookieString || '').match(
-    new RegExp(`(?:^|; )${escapeForRegExp(name)}=([^;]*)`)
-  );
-  return match ? match[1] : null;
+    new RegExp(`(?:^|; )${escapeForRegExp(name)}=([^;]*)`),
+  )
+  return match ? match[1] : null
 }
 
 // A string to assign to `document.cookie`.
@@ -33,16 +33,16 @@ function readCookie(cookieString, name) {
 // and then vanish on reload when testing against a dev VM by IP. Production
 // is https, so callers pass their own protocol and get the flag there.
 function cookieAssignment(name, value, { secure = true, maxAge = COOKIE_MAX_AGE } = {}) {
-  const base = `${name}=${value}; max-age=${maxAge}; path=/; SameSite=Lax`;
-  return secure ? `${base}; Secure` : base;
+  const base = `${name}=${value}; max-age=${maxAge}; path=/; SameSite=Lax`
+  return secure ? `${base}; Secure` : base
 }
 
-const CameraCookies = { COOKIE_MAX_AGE, readCookie, cookieAssignment };
+const CameraCookies = { COOKIE_MAX_AGE, readCookie, cookieAssignment }
 
 /* eslint-disable no-undef */
 if (typeof module === 'object' && module.exports) {
-  module.exports = CameraCookies;
+  module.exports = CameraCookies
 }
 if (typeof window !== 'undefined') {
-  window.CameraCookies = CameraCookies;
+  window.CameraCookies = CameraCookies
 }

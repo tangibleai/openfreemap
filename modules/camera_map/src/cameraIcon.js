@@ -12,7 +12,7 @@
 // from up, matching compass bearings, so `direction_deg` maps straight onto
 // it with no conversion.
 
-const ICON_SIZE = 28;
+const ICON_SIZE = 28
 
 function cameraIconSvg(color) {
   // viewBox is ICON_SIZE square; apex at bottom-center, base spanning the
@@ -23,11 +23,11 @@ function cameraIconSvg(color) {
     `<path d="M3 4 L25 4 L14 25 Z" fill="${color}" stroke="#ffffff" stroke-width="2" ` +
     `stroke-linejoin="round"/>` +
     `</svg>`
-  );
+  )
 }
 
 function cameraIconDataUri(color = '#e63946') {
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(cameraIconSvg(color))}`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(cameraIconSvg(color))}`
 }
 
 function cameraIconLayer(sourceId, imageId) {
@@ -38,11 +38,7 @@ function cameraIconLayer(sourceId, imageId) {
     // Exclude cluster points, and exclude saved "memory" locations - those
     // share the pins table with cameras but are drawn as targets from their
     // own source (see targetIcon.js memoryLayer).
-    filter: [
-      'all',
-      ['!', ['has', 'point_count']],
-      ['!=', ['get', 'source'], 'memory'],
-    ],
+    filter: ['all', ['!', ['has', 'point_count']], ['!=', ['get', 'source'], 'memory']],
     layout: {
       'icon-image': imageId,
       // Cameras with no known direction render unrotated (base north); the
@@ -53,15 +49,15 @@ function cameraIconLayer(sourceId, imageId) {
       'icon-allow-overlap': true,
       'icon-size': ['interpolate', ['linear'], ['zoom'], 10, 0.6, 16, 1],
     },
-  };
+  }
 }
 
-const CameraIcon = { cameraIconSvg, cameraIconDataUri, cameraIconLayer, ICON_SIZE };
+const CameraIcon = { cameraIconSvg, cameraIconDataUri, cameraIconLayer, ICON_SIZE }
 
 /* eslint-disable no-undef */
 if (typeof module === 'object' && module.exports) {
-  module.exports = CameraIcon;
+  module.exports = CameraIcon
 }
 if (typeof window !== 'undefined') {
-  window.CameraIcon = CameraIcon;
+  window.CameraIcon = CameraIcon
 }

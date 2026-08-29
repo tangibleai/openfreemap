@@ -66,13 +66,17 @@
 .maplibre-box__hint {
   top: calc(50% + 22px);
   padding: 4px 8px;
-  font: 12px/1.4 system-ui, sans-serif;
+  font:
+    12px / 1.4 system-ui,
+    sans-serif;
 }
 
 .maplibre-box__toast {
   bottom: 24px;
   padding: 8px 14px;
-  font: 13px/1.4 system-ui, sans-serif;
+  font:
+    13px / 1.4 system-ui,
+    sans-serif;
 }
 
 .maplibre-box__hint.is-visible,
@@ -101,15 +105,21 @@
   background: #fff;
   box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.18);
   cursor: pointer;
-  font: 16px/1 system-ui, sans-serif;
+  font:
+    16px / 1 system-ui,
+    sans-serif;
   color: #333;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
-.maplibre-box .nav-cluster-btn:hover { background: #f2f2f2; }
-.maplibre-box .nav-cluster-btn:active { box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.3); }
+.maplibre-box .nav-cluster-btn:hover {
+  background: #f2f2f2;
+}
+.maplibre-box .nav-cluster-btn:active {
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.3);
+}
 
 /* The target at the middle of the pan cross. Pink in BOTH states, because
    this is the one control that saves a location and it has to be
@@ -119,7 +129,7 @@
    state is carried by the fill instead: hollow = nothing saved here,
    filled = this exact center is a memory. */
 .maplibre-box .nav-cluster-target::before {
-  content: '';
+  content: "";
   display: block;
   width: 17px;
   height: 17px;
@@ -133,7 +143,11 @@
 }
 
 /* Popups */
-.maplibre-box .camera-tooltip { font: 12px/1.5 system-ui, sans-serif; }
+.maplibre-box .camera-tooltip {
+  font:
+    12px / 1.5 system-ui,
+    sans-serif;
+}
 .maplibre-box .camera-tooltip .tooltip-osm {
   margin-top: 4px;
   padding-top: 4px;
@@ -142,14 +156,32 @@
 }
 
 /* Informational only - clicks fall through to the pin underneath. */
-.maplibregl-popup.camera-hover-popup { pointer-events: none; }
+.maplibregl-popup.camera-hover-popup {
+  pointer-events: none;
+}
 
-.maplibre-box .popup-notes textarea { width: 100%; box-sizing: border-box; }
-.maplibre-box .popup-notes button { margin-top: 4px; }
+.maplibre-box .popup-notes textarea {
+  width: 100%;
+  box-sizing: border-box;
+}
+.maplibre-box .popup-notes button {
+  margin-top: 4px;
+}
 
-.memory-popup { font: 12px/1.5 system-ui, sans-serif; }
-.memory-popup input { width: 100%; box-sizing: border-box; }
-.memory-popup .memory-actions { margin-top: 6px; display: flex; gap: 6px; }
+.memory-popup {
+  font:
+    12px / 1.5 system-ui,
+    sans-serif;
+}
+.memory-popup input {
+  width: 100%;
+  box-sizing: border-box;
+}
+.memory-popup .memory-actions {
+  margin-top: 6px;
+  display: flex;
+  gap: 6px;
+}
 .memory-popup .memory-link {
   display: block;
   margin-top: 6px;
@@ -160,4 +192,6 @@
 }
 
 /* Compact preset: a small embed shows the map and zoom, nothing else. */
-.maplibre-box--compact .maplibregl-ctrl-attrib { font-size: 10px; }
+.maplibre-box--compact .maplibregl-ctrl-attrib {
+  font-size: 10px;
+}

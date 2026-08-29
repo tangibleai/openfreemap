@@ -68,11 +68,11 @@ The [`camera_map`](../camera_map) module is the ready-made frontend
 `website/src/examples/cluster.html`:
 
 ```js
-map.addSource('cameras', {
-    type: 'geojson',
-    data: 'http://localhost:8000/pins/geojson?bbox=-120.6,32.4,-114.4,35.8',
-    cluster: true,
-    clusterRadius: 50
+map.addSource("cameras", {
+  type: "geojson",
+  data: "http://localhost:8000/pins/geojson?bbox=-120.6,32.4,-114.4,35.8",
+  cluster: true,
+  clusterRadius: 50,
 });
 ```
 

@@ -8,16 +8,16 @@
 // window.CameraTooltip / window.CameraMemory at module scope, so those two
 // have to be installed first.
 
-require('./cookies');
-require('./tooltip');
-require('./memory');
-require('./popups');
-require('./api');
-require('./baseStyle');
-require('./cameraIcon');
-require('./pinStyle');
-require('./targetIcon');
-require('./mapView');
-require('./navCluster');
-require('./shortcuts');
-require('./mapLibreBox');
+require('./cookies')
+require('./tooltip')
+require('./memory')
+require('./popups')
+require('./api')
+require('./baseStyle')
+require('./cameraIcon')
+require('./pinStyle')
+require('./targetIcon')
+require('./mapView')
+require('./navCluster')
+require('./shortcuts')
+require('./mapLibreBox')
